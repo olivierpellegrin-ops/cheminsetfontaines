@@ -128,9 +128,10 @@
   border: 1px solid #d2dccb;
   border-radius: 6px;
   padding: 7px 0;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
   color: #43534a;
+  white-space: nowrap;
 }
 .cf-tedit__mode.is-active {
   background: #163c32;

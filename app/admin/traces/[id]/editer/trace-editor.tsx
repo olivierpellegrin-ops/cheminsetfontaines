@@ -32,9 +32,15 @@ import {
  * Sélection : clic point à point (mode Point) ou rectangle dessiné à la
  * souris (mode Rectangle, ou Maj+clic-glisser) — indispensable pour les
  * piétinements qui font des dizaines de points d'affilée. Undo/redo complet
- * (Ctrl+Z / Ctrl+Y), métriques recalculées en direct. G2 ajoutera la liaison
- * et l'insertion de points, G3 l'enregistrement en base : ici, la sortie
- * d'une édition est le bouton « Télécharger le GPX corrigé ».
+ * (Ctrl+Z / Ctrl+Y), métriques recalculées en direct.
+ *
+ * E2 — reconstitution (G2) : mode Liaison (prolonger le tracé depuis une
+ * extrémité, puis fermer la boucle — le point de fermeture duplique les
+ * coordonnées du départ) et mode Insertion (dessiner de nouveaux points
+ * ENTRE deux points voisins). Les points dessinés n'ont ni <ele> ni <time> :
+ * le sérialiseur les omet proprement. Une série dessinée = UNE étape d'undo.
+ * G3 ajoutera l'enregistrement en base : ici, la sortie d'une édition reste
+ * le bouton « Télécharger le GPX corrigé ».
  *
  * Le GPX est parsé et resérialisé dans le navigateur (lib/gpx-edit.ts) :
  * <ele>/<time> des points conservés sont recopiés tels quels.
@@ -54,6 +60,9 @@ type LineFeature = {
   properties: Record<string, never>;
   geometry: { type: "LineString"; coordinates: [number, number][] };
 };
+
+/** Modes d'édition : sélection, ou saisie Liaison/Insertion (G2). */
+type EditMode = "point" | "rect" | "link" | "insert";
 
 const emptyPoints: PtCollection = { type: "FeatureCollection", features: [] };
 const emptyLine: LineFeature = {
@@ -126,15 +135,29 @@ export default function TraceEditor({
   const drawingRef = useRef(false);
   const errorShownRef = useRef(false);
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
+  // G2 — saisie Liaison/Insertion : les handlers carte sont fixés une fois
+  // à la création de la carte, ils lisent donc ces valeurs en ref (l'état
+  // React miroir ne sert qu'au rendu du panneau).
+  const modeRef = useRef<EditMode>("point");
+  const linkIdxRef = useRef<number | null>(null);
+  const linkSideRef = useRef<"start" | "end" | null>(null);
+  const insARef = useRef<number | null>(null);
+  const insBRef = useRef<number | null>(null);
+  const insertAfterRef = useRef<number | null>(null);
+  const anchorIdsRef = useRef<Set<number>>(new Set());
+  const runSnapshotPushedRef = useRef(false);
 
   const [points, setPoints] = useState<EditPoint[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [mode, setMode] = useState<"point" | "rect">("point");
+  const [mode, setMode] = useState<EditMode>("point");
   const [history, setHistory] = useState<EditPoint[][]>([]);
   const [future, setFuture] = useState<EditPoint[][]>([]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [linkIdx, setLinkIdx] = useState<number | null>(null);
+  const [insA, setInsA] = useState<number | null>(null);
+  const [insB, setInsB] = useState<number | null>(null);
 
   const metrics = useMemo(
     () => (points ? computeEditMetrics(points) : null),
@@ -142,9 +165,12 @@ export default function TraceEditor({
   );
   const dirty = points != null && points !== baselineRef.current;
 
-  // Le mode rectangle est lu par des handlers DOM : il vit aussi en ref.
+  // Les modes sont lus par des handlers DOM : ils vivent aussi en ref.
+  // Changer de mode termine toute saisie Liaison/Insertion en cours.
   useEffect(() => {
+    modeRef.current = mode;
     rectActiveRef.current = mode === "rect";
+    endRun();
   }, [mode]);
 
   // Points toujours à jour pour handlers et actions.
@@ -298,6 +324,8 @@ export default function TraceEditor({
         paint: {
           "circle-color": [
             "case",
+            ["boolean", ["feature-state", "anchor"], false],
+            "#163c32",
             ["boolean", ["feature-state", "selected"], false],
             ACCENT_COLOR,
             "#ffffff",
@@ -328,10 +356,20 @@ export default function TraceEditor({
         },
       });
 
-      // Sélection / désélection d'un point au clic.
+      // Clic sur un point : sélection (modes Point/Rectangle) ou ancrage
+      // des saisies Liaison/Insertion (G2).
       map.on("click", "gpx-points", (e) => {
         const idx = Number(e.features?.[0]?.properties?.idx);
         if (!Number.isFinite(idx)) return;
+        const m = modeRef.current;
+        if (m === "link") {
+          handleLinkPointClick(idx);
+          return;
+        }
+        if (m === "insert") {
+          handleInsertPointClick(idx);
+          return;
+        }
         setSelected((s) => {
           const n = new Set(s);
           if (n.has(idx)) n.delete(idx);
@@ -339,10 +377,21 @@ export default function TraceEditor({
           return n;
         });
       });
-      // Clic ailleurs que sur un point : désélection complète.
+      // Clic ailleurs que sur un point : dessin en saisie Liaison/Insertion,
+      // sinon désélection complète.
       map.on("click", (e) => {
         const feats = map.queryRenderedFeatures(e.point, { layers: ["gpx-points"] });
-        if (feats.length === 0) setSelected(new Set());
+        if (feats.length > 0) return;
+        const m = modeRef.current;
+        if (m === "link") {
+          handleLinkMapClick(e.lngLat);
+          return;
+        }
+        if (m === "insert") {
+          handleInsertMapClick(e.lngLat);
+          return;
+        }
+        setSelected(new Set());
       });
       // Survol d'un point : halo + curseur.
       map.on("mousemove", "gpx-points", (e) => {
@@ -536,6 +585,196 @@ export default function TraceEditor({
     }
   }, [selected, mapReady]);
 
+  // Surbrillance des ancres Liaison/Insertion (état-carte « anchor », plein
+  // vert sombre). Recalculé à chaque mutation des points : les ids = index
+  // glissent à chaque insertion, les ancres sont suivies au fil de l'eau.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !loadedRef.current) return;
+    const next = new Set<number>();
+    if (linkIdx != null) next.add(linkIdx);
+    if (insA != null) next.add(insA);
+    if (insB != null) next.add(insB);
+    const prev = anchorIdsRef.current;
+    for (const id of new Set([...prev, ...next])) {
+      map.setFeatureState(
+        { source: "gpx-pts-src", id },
+        { anchor: next.has(id) }
+      );
+    }
+    anchorIdsRef.current = next;
+  }, [linkIdx, insA, insB, points, mapReady]);
+
+  // Curseur croix pendant une saisie dessinable (liaison ancrée ou tronçon
+  // d'insertion choisi). Le survol des points garde la priorité (« pointer »).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.getCanvas().style.cursor =
+      linkIdx != null || insB != null ? "crosshair" : "";
+  }, [linkIdx, insB, mapReady]);
+
+  /** G2 : termine toute saisie Liaison/Insertion en cours. */
+  function endRun() {
+    linkIdxRef.current = null;
+    linkSideRef.current = null;
+    insARef.current = null;
+    insBRef.current = null;
+    insertAfterRef.current = null;
+    runSnapshotPushedRef.current = false;
+    setLinkIdx(null);
+    setInsA(null);
+    setInsB(null);
+  }
+
+  /** Une série dessinée = UNE étape d'undo : snapshot avant le 1er point. */
+  function pushRunSnapshot(pts: EditPoint[]) {
+    if (runSnapshotPushedRef.current) return;
+    runSnapshotPushedRef.current = true;
+    setHistory((h) => [...h, pts]);
+    setFuture([]);
+  }
+
+  /**
+   * E2 — fermer la boucle : le tracé revient à son point de départ. Le point
+   * de fermeture duplique l'extrémité opposée (lat/lng/ele/time recopiés) :
+   * un GPX de boucle se termine sur les coordonnées de son départ.
+   */
+  function closeLoop() {
+    const pts = pointsRef.current;
+    const side = linkSideRef.current;
+    if (!pts || !side || linkIdxRef.current == null) return;
+    pushRunSnapshot(pts);
+    const src = side === "end" ? pts[0] : pts[pts.length - 1];
+    const dup: EditPoint = { lat: src.lat, lng: src.lng, ele: src.ele, time: src.time };
+    setPoints(side === "end" ? [...pts, dup] : [dup, ...pts]);
+    endRun();
+    setStatus("Boucle fermée : le tracé revient à son point de départ.");
+  }
+
+  /** Liaison — clic sur un point : ancrage (extrémités), fermeture, arrêt. */
+  function handleLinkPointClick(idx: number) {
+    const pts = pointsRef.current;
+    if (!pts) return;
+    const last = pts.length - 1;
+    if (linkIdxRef.current == null) {
+      if (idx !== 0 && idx !== last) {
+        setStatus(
+          "Liaison : ancrez le tracé sur une extrémité — cliquez le point de départ (marqueur vert) ou d'arrivée (marqueur rouge)."
+        );
+        return;
+      }
+      linkSideRef.current = idx === 0 ? "start" : "end";
+      linkIdxRef.current = idx;
+      setLinkIdx(idx);
+      setStatus(
+        "Liaison ancrée : cliquez la carte pour dessiner la suite du tracé. Cliquez le point à l'autre extrémité (ou « Fermer la boucle ») pour refermer ; Échap pour terminer."
+      );
+      return;
+    }
+    const opposite = linkSideRef.current === "end" ? 0 : last;
+    if (idx === opposite) {
+      closeLoop();
+      return;
+    }
+    if (idx === linkIdxRef.current) {
+      endRun();
+      setStatus("Liaison terminée.");
+      return;
+    }
+    setStatus(
+      "Pour refermer la boucle : cliquez le point à l'autre extrémité, ou « Fermer la boucle ». Échap pour terminer la liaison."
+    );
+  }
+
+  /** Liaison — clic sur la carte : ajoute un point du côté ancré. */
+  function handleLinkMapClick(lngLat: { lat: number; lng: number }) {
+    const pts = pointsRef.current;
+    const side = linkSideRef.current;
+    const anchorIdx = linkIdxRef.current;
+    if (!pts) return;
+    if (anchorIdx == null || !side) {
+      setStatus(
+        "Liaison : cliquez d'abord le point de départ ou d'arrivée du tracé pour ancrer le dessin."
+      );
+      return;
+    }
+    pushRunSnapshot(pts);
+    const pt: EditPoint = { lat: lngLat.lat, lng: lngLat.lng, ele: null, time: null };
+    if (side === "end") {
+      setPoints([...pts, pt]);
+    } else {
+      setPoints([pt, ...pts]);
+      linkIdxRef.current = anchorIdx + 1;
+      setLinkIdx(anchorIdx + 1);
+    }
+  }
+
+  /** Insertion — clic sur un point : pose des ancres sur deux voisins. */
+  function handleInsertPointClick(idx: number) {
+    const pts = pointsRef.current;
+    if (!pts) return;
+    if (insBRef.current != null) {
+      setStatus(
+        "Insertion en cours : cliquez la carte entre les deux ancres — Échap pour terminer."
+      );
+      return;
+    }
+    const a = insARef.current;
+    if (a == null) {
+      insARef.current = idx;
+      setInsA(idx);
+      setStatus(
+        "Ancre posée : cliquez maintenant un point VOISIN (immédiatement avant ou après sur le tracé)."
+      );
+      return;
+    }
+    if (idx === a) {
+      endRun();
+      setStatus("Ancrage annulé.");
+      return;
+    }
+    if (Math.abs(idx - a) !== 1) {
+      insARef.current = idx;
+      setInsA(idx);
+      setStatus(
+        "Ces deux points ne sont pas voisins — l'insertion se fait dans UN tronçon. Nouvel ancrage sur ce point. Pour remplacer un tronçon : supprimez d'abord ses points, puis insérez."
+      );
+      return;
+    }
+    insBRef.current = idx;
+    setInsB(idx);
+    insertAfterRef.current = Math.min(a, idx) + 1;
+    setStatus(
+      "Tronçon choisi : cliquez la carte, chaque clic insère un point entre les deux ancres. Échap pour terminer."
+    );
+  }
+
+  /** Insertion — clic sur la carte : insère un point entre les deux ancres. */
+  function handleInsertMapClick(lngLat: { lat: number; lng: number }) {
+    const pts = pointsRef.current;
+    if (!pts) return;
+    const a = insARef.current;
+    const b = insBRef.current;
+    const cursor = insertAfterRef.current;
+    if (a == null || b == null || cursor == null) {
+      setStatus(
+        "Insertion : cliquez d'abord DEUX points voisins du tracé (le tronçon à compléter)."
+      );
+      return;
+    }
+    pushRunSnapshot(pts);
+    const next = pts.slice();
+    next.splice(cursor, 0, { lat: lngLat.lat, lng: lngLat.lng, ele: null, time: null });
+    // Les index >= curseur glissent d'un cran : les ancres sont suivies.
+    insARef.current = a >= cursor ? a + 1 : a;
+    setInsA(insARef.current);
+    insBRef.current = b >= cursor ? b + 1 : b;
+    setInsB(insBRef.current);
+    insertAfterRef.current = cursor + 1;
+    setPoints(next);
+  }
+
   /** E1 : suppression de la sélection, le tracé se reconstruit tout seul. */
   function deleteSelected() {
     const pts = pointsRef.current;
@@ -556,6 +795,7 @@ export default function TraceEditor({
     }
     setHistory((h) => [...h, pts]);
     setFuture([]);
+    endRun();
     setSelected(new Set());
     setPoints(keep);
     setStatus(
@@ -570,6 +810,7 @@ export default function TraceEditor({
     setHistory(history.slice(0, -1));
     setFuture([pts, ...future]);
     setPoints(previous);
+    endRun();
     setSelected(new Set());
     setStatus("Dernière opération annulée.");
   }
@@ -581,6 +822,7 @@ export default function TraceEditor({
     setFuture(future.slice(1));
     setHistory([...history, pts]);
     setPoints(next);
+    endRun();
     setSelected(new Set());
     setStatus("Opération rétablie.");
   }
@@ -615,7 +857,16 @@ export default function TraceEditor({
       const tag = (document.activeElement?.tagName ?? "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") return;
       if (e.key === "Escape") {
-        setSelected(new Set());
+        if (
+          linkIdxRef.current != null ||
+          insARef.current != null ||
+          insBRef.current != null
+        ) {
+          endRun();
+          setStatus("Saisie terminée.");
+        } else {
+          setSelected(new Set());
+        }
         return;
       }
       if ((e.key === "Delete" || e.key === "Backspace") && selectedRef.current.size > 0) {
@@ -695,12 +946,57 @@ export default function TraceEditor({
             >
               Rectangle
             </button>
+            <button
+              type="button"
+              className={`cf-tedit__mode${mode === "link" ? " is-active" : ""}`}
+              onClick={() => setMode("link")}
+              title="Prolonger le tracé depuis une extrémité, ou fermer la boucle"
+            >
+              Liaison
+            </button>
+            <button
+              type="button"
+              className={`cf-tedit__mode${mode === "insert" ? " is-active" : ""}`}
+              onClick={() => setMode("insert")}
+              title="Dessiner de nouveaux points entre deux points voisins"
+            >
+              Insertion
+            </button>
           </div>
           <p className="cf-tedit__hint">
             {mode === "point"
               ? "Cliquez les points un à un (un second clic les retire de la sélection). Molette : zoomer — les points sont bien séparés à fort zoom. Échap : tout désélectionner."
-              : "Cliquez-glissez sur la carte : tous les points dans le rectangle rejoignent la sélection. Pour déplacer la carte, repassez en mode Point (Maj+clic-glisser fonctionne dans les deux modes)."}
+              : mode === "rect"
+              ? "Cliquez-glissez sur la carte : tous les points dans le rectangle rejoignent la sélection. Pour déplacer la carte, repassez en mode Point (Maj+clic-glisser fonctionne dans les deux modes)."
+              : mode === "link"
+              ? "Prolonger ou refermer : cliquez le point de départ ou d'arrivée (extrémité du tracé) pour ancrer, puis dessinez la suite sur la carte. « Fermer la boucle » (ou clic sur l'autre extrémité) referme le tracé. Une série dessinée = une annulation (Ctrl+Z)."
+              : "Compléter un tronçon : cliquez deux points VOISINS, puis la carte — chaque clic insère un point entre eux. Pour remplacer un tronçon erroné : supprimez-le d'abord (mode Point ou Rectangle), puis insérez. Une série dessinée = une annulation."}
           </p>
+          {linkIdx != null || insA != null ? (
+            <div className="cf-tedit__history">
+              {mode === "link" ? (
+                <button
+                  type="button"
+                  className="cf-tedit__btn"
+                  onClick={closeLoop}
+                  title="Referme le tracé sur son point de départ"
+                >
+                  Fermer la boucle
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="cf-tedit__btn"
+                onClick={() => {
+                  endRun();
+                  setStatus("Saisie terminée.");
+                }}
+                title="Terminer la saisie en cours (Échap)"
+              >
+                Terminer la saisie
+              </button>
+            </div>
+          ) : null}
           <div className="cf-tedit__stats">
             <div className="cf-tedit__stat">
               <span>Points</span>

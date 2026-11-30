@@ -89,7 +89,11 @@
       (clic + rectangle), suppression avec reconnexion automatique du tracé,
       undo/redo, « Recadrer sur le tracé », métriques recalculées,
       téléchargement du GPX corrigé, bouton « Modifier » des listes 2-3 branché
-- [ ] G2 — liaison de 2 points (fermer la boucle) + insertion de points
+- [x] G2 — liaison de 2 points (fermer la boucle) + insertion de points
+      entre voisins : modes Liaison (ancrage sur une extrémité, dessin à la
+      carte, fermeture de boucle dupliquant le point de départ) et Insertion
+      (deux ancres voisines, dessin entre elles), ancres surlignées, undo par
+      série dessinée — livrée le 30/11
 - [ ] G3 — sauvegarde en base (`gpxOriginalContent`/`gpxEditedAt`),
       restaurer l'original, édition des GPX d'itinéraires (pipeline upload)
 - [ ] G4 — création from scratch (recherche commune/adresse MapTiler,
