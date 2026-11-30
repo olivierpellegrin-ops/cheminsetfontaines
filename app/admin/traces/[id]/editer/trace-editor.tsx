@@ -125,6 +125,7 @@ export default function TraceEditor({
   const errorShownRef = useRef(false);
   const lastMapErrorRef = useRef<string | null>(null);
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pollAttemptsRef = useRef(0);
 
   const [points, setPoints] = useState<EditPoint[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -182,9 +183,44 @@ export default function TraceEditor({
         );
         n = n.parentElement;
       }
+      const contStyle = c
+        ? `pos=${getComputedStyle(c).position} display=${getComputedStyle(c).display} inline=${
+            c.style.cssText || "aucun"
+          }`
+        : "-";
+      // Combien de règles .cf-tedit__map sont réellement vivantes dans le
+      // navigateur ? (incident du 30/11 : la règle avait DISPARU en cours
+      // de session — conteneur retombé à 0px — alors que le CSS servi et
+      // le reste des règles restaient corrects.)
+      let mapRules = -1;
+      try {
+        mapRules = 0;
+        for (let i = 0; i < document.styleSheets.length; i++) {
+          const sheet = document.styleSheets[i] as CSSStyleSheet;
+          if (!sheet) continue;
+          let rules: CSSRuleList | null = null;
+          try {
+            rules = sheet.cssRules;
+          } catch {
+            continue;
+          }
+          if (!rules) continue;
+          for (let j = 0; j < rules.length; j++) {
+            const rule = rules.item(j);
+            if (!rule) continue;
+            const sel = (rule as CSSStyleRule).selectorText ?? "";
+            if (sel.includes("cf-tedit__map")) mapRules += 1;
+          }
+        }
+      } catch {
+        mapRules = -1;
+      }
       return [
         "Diagnostic (auto-inspection, disparaît après résolution) :",
         `conteneur : ${c ? `${Math.round(r!.width)}x${Math.round(r!.height)}px` : "ABSENT"}`,
+        `conteneur (styles) : ${contStyle}`,
+        `règles .cf-tedit__map vivantes : ${mapRules}`,
+        `poll : ${pollAttemptsRef.current} essai(s)`,
         `instance : ${map ? "créée" : "NON CRÉÉE"} ; style : ${map ? (map.isStyleLoaded() ? "chargé" : "pas chargé") : "-"}`,
         `dernière erreur carte : ${lastMapErrorRef.current ?? "aucune"}`,
         `calque .cf-tedit : ${inspect(c?.parentElement?.parentElement)}`,
@@ -286,6 +322,23 @@ export default function TraceEditor({
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
+    // Ceinture et bretelles : si le conteneur change de taille APRÈS la
+    // création (fenêtre redimensionnée, ou feuille de style dev qui
+    // s'applique ou repart en retard), le canvas se réaligne tout seul.
+    // Si la carte a dû être construite sur un conteneur encore écrasé
+    // (repli du poll), le premier passage à taille réelle recadre aussi.
+    const b0run = el.getBoundingClientRect();
+    const createdDegenerate = b0run.width <= 10 || b0run.height <= 10;
+    const ro = new ResizeObserver(() => {
+      const b = el.getBoundingClientRect();
+      if (b.width <= 10 || b.height <= 10) return;
+      map.resize();
+      const pts = pointsRef.current;
+      if (createdDegenerate && pts && pts.length >= 2 && fittedRef.current) {
+        fitBoundsToPoints(map, pts);
+      }
+    });
+    ro.observe(el);
     // Recette 30/11 : une carte blanche silencieuse (style refusé) doit se
     // VOIR — le style MapTiler actuel est « basic-v2 » (les noms sans -v2
     // n'existent plus pour ce style). On ne remonte que la première erreur
@@ -487,6 +540,7 @@ export default function TraceEditor({
     window.addEventListener("mouseup", onMouseUp);
 
     cleanupRun = () => {
+      ro.disconnect();
       container.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
@@ -507,6 +561,7 @@ export default function TraceEditor({
       const poll = () => {
         if (cancelled) return;
         attempts += 1;
+        pollAttemptsRef.current = attempts;
         const b = el.getBoundingClientRect();
         if (b.width > 10 && b.height > 10 || attempts > 100) {
           run();
@@ -704,7 +759,17 @@ export default function TraceEditor({
       </header>
 
       <div className="cf-tedit__body">
-        <div ref={containerRef} className="cf-tedit__map" />
+        {/* Layout INLINE, volontairement pas seulement dans trace-editor.css :
+            le 30/11 en dev, la règle .cf-tedit__map a disparu du navigateur
+            en cours de session (race de feuille de style HMR) alors que le
+            reste du CSS restait appliqué — conteneur retombé à 0px de haut,
+            carte et contrôles zoom clippés, écran blanc. Un style inline ne
+            peut pas disparaître. */}
+        <div
+          ref={containerRef}
+          className="cf-tedit__map"
+          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+        />
         <div ref={rectBoxRef} className="cf-tedit__rect" aria-hidden="true" />
 
         <aside className="cf-tedit__panel">
