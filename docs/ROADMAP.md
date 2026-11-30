@@ -111,6 +111,13 @@
       puis OSRM Match en repli, best-effort jamais bloquant, E4 respecté :
       aimant sur les seuls tronçons dessinés), panneau Simplifier avec
       curseur, aperçu pointillé et undo
+- [x] G6 — import d'un GPX dans « Nouveau tracé » — livrée le 30/11 au
+      soir : bouton « Importer un GPX… » (explorateur de fichiers, limite
+      10 Mo) qui remplit le tracé depuis un GPX fourni par quelqu'un
+      d'autre (altitude et heures conservées), cadrage automatique, titre
+      pré-rempli depuis le nom du fichier (modifiable), toutes les
+      corrections disponibles avant « Créer le tracé » (statut SELECTED,
+      pipeline habituel) ; l'import = une étape d'undo
 
 ## Production (livré le 24/11, bascule DNS en attente)
 

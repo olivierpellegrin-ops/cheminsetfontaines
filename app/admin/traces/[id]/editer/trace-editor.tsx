@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -63,6 +63,12 @@ import {
  * série annulé par Échap/changement de mode. Outil « Simplifier » (D5) :
  * Douglas-Peucker maison, manuel, curseur, aperçu pointillé ochre, une
  * application = une étape d'undo.
+ *
+ * G6 — import d'un GPX dans « Nouveau tracé » : les traces fournies par
+ * quelqu'un d'autre (fichier du disque, hors Strava) entrent par le bouton
+ * « Importer un GPX… » ; les points remplissent le tracé (altitude et
+ * heures conservées), le titre se pré-remplit depuis le nom du fichier,
+ * et toutes les corrections s'appliquent avant « Créer le tracé ».
  *
  * Le GPX est parsé et resérialisé dans le navigateur (lib/gpx-edit.ts) :
  * <ele>/<time> des points conservés sont recopiés tels quels.
@@ -165,6 +171,8 @@ export default function TraceEditor({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rectBoxRef = useRef<HTMLDivElement | null>(null);
+  // G6 — champ fichier caché derrière le bouton « Importer un GPX… ».
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const startMarkerRef = useRef<maplibregl.Marker | null>(null);
   const endMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -225,6 +233,9 @@ export default function TraceEditor({
   const [magnetOn, setMagnetOn] = useState(true);
   const [simplifyOpen, setSimplifyOpen] = useState(false);
   const [tolM, setTolM] = useState(5);
+  // G6 — import d'un GPX fourni par quelqu'un d'autre (le seul autre canal
+  // d'entrée est Strava) : nom du fichier importé, affiché dans le panneau.
+  const [importedName, setImportedName] = useState<string | null>(null);
 
   const metrics = useMemo(
     () => (points ? computeEditMetrics(points) : null),
@@ -1493,6 +1504,65 @@ export default function TraceEditor({
   }
 
   /**
+   * G6 — importe un GPX du disque dans « Nouveau tracé » : point d'entrée
+   * pour intégrer une trace fournie par quelqu'un d'autre sans passer par
+   * Strava. Les points du fichier (altitude et heures conservées telles
+   * quelles) REMPLACENT le tracé courant, la carte se cadre dessus, le
+   * titre se pré-remplit depuis le nom du fichier si vide. Toutes les
+   * corrections restent ensuite disponibles (suppression, liaison,
+   * insertion, Simplifier, aimant pour prolonger) avant « Créer le tracé »,
+   * qui fait entrer le tracé dans le pipeline comme un tracé normal.
+   * L'import = UNE étape d'undo (Ctrl+Z retrouve l'état d'avant).
+   */
+  async function onImportFile(e: ChangeEvent<HTMLInputElement>) {
+    const input = e.target;
+    const file = input.files?.[0] ?? null;
+    // Remise à zéro : le même fichier doit pouvoir être ré-importé.
+    input.value = "";
+    if (!file) return;
+    if (file.size > 10_000_000) {
+      setError("Fichier trop volumineux : plus de 10 Mo (limite du pipeline).");
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = parseGpxPoints(text);
+      const prev = pointsRef.current;
+      if (prev && prev.length > 0) {
+        const ok = window.confirm(
+          "Le tracé actuel sera REMPLACÉ par les points du fichier GPX.\n\nContinuer ?"
+        );
+        if (!ok) return;
+      }
+      setHistory((h) => [...h, prev ?? []]);
+      setFuture([]);
+      setSelected(new Set());
+      endRun();
+      setPoints(parsed.points);
+      setImportedName(file.name);
+      // Nouveau nom libre (exigence G6) : ne pré-remplit que si vide, le
+      // titre reste modifiable comme en création from scratch.
+      if (!titleInput.trim()) {
+        const stem = file.name
+          .replace(/\.[^.]+$/, "")
+          .replace(/[_-]+/g, " ")
+          .trim();
+        if (stem) setTitleInput(stem);
+      }
+      const map = mapRef.current;
+      if (map) fitBoundsToPoints(map, parsed.points);
+      setError(null);
+      setStatus(
+        `GPX importé : ${parsed.points.length} points — modifie-le comme un tracé existant, puis « Créer le tracé ».`
+      );
+    } catch (err) {
+      setError(
+        `Import impossible : ${err instanceof Error ? err.message : String(err)}.`
+      );
+    }
+  }
+
+  /**
    * G4 — crée le tracé en base (server action) : entrée DIRECTE dans le
    * pipeline au statut SELECTED (liste « Sélectionnés », D3), titre local,
    * distance/D+ calculées sur les points dessinés, puis ouverture de
@@ -1664,6 +1734,33 @@ export default function TraceEditor({
         <aside className="cf-tedit__panel">
           {create ? (
             <>
+              {/* G6 — importer un GPX fourni par quelqu'un d'autre :
+                  alternative au dessin à la main ; le tracé importé se
+                  corrige ensuite comme un tracé existant (suppression,
+                  liaison, insertion, Simplifier, aimant pour prolonger). */}
+              <div className="cf-tedit__import">
+                <button
+                  type="button"
+                  className="cf-tedit__btn"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Ouvre un fichier GPX du disque : ses points remplissent le tracé (altitude et heures conservées), à corriger puis créer comme un tracé normal"
+                >
+                  Importer un GPX…
+                </button>
+                {importedName ? (
+                  <span className="cf-tedit__import-name" title={importedName}>
+                    {importedName}
+                  </span>
+                ) : null}
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".gpx,.xml,application/gpx+xml,text/xml,application/xml"
+                hidden
+                onChange={onImportFile}
+                aria-label="Fichier GPX à importer"
+              />
               <form
                 className="cf-tedit__geo"
                 onSubmit={(e) => {
@@ -1751,7 +1848,7 @@ export default function TraceEditor({
           </div>
           <p className="cf-tedit__hint">
             {mode === "draw"
-              ? "Chaque clic ajoute un tronçon à la fin du tracé — avec l'aimant activé, le chemin suit les sentiers du réseau OSM (Ctrl+Z retire le dernier clic). « Fermer la boucle » referme sur le départ. Pour retirer des points : clic droit + glisser pour les sélectionner, puis Supprimer. La recherche ci-dessus saute à une commune ou une adresse."
+              ? "Chaque clic ajoute un tronçon à la fin du tracé — avec l'aimant activé, le chemin suit les sentiers du réseau OSM (Ctrl+Z retire le dernier clic). « Fermer la boucle » referme sur le départ. Pour retirer des points : clic droit + glisser pour les sélectionner, puis Supprimer. La recherche ci-dessus saute à une commune ou une adresse. Pour partir d'un GPX existant (donné par quelqu'un) : « Importer un GPX… »."
               : mode === "point"
               ? "Cliquez les points un à un (un second clic les retire de la sélection). Clic droit + glisser : sélection rectangulaire, dans tous les modes. Molette : zoomer — les points sont bien séparés à fort zoom. Échap : tout désélectionner."
               : mode === "rect"
