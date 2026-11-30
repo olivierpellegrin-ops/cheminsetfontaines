@@ -263,6 +263,30 @@
   background: #fbf5e8;
 }
 
+/* G6 — import d'un GPX du disque dans « Nouveau tracé » (bouton + nom du
+   fichier importé, tronqué si trop long). */
+.cf-tedit__import {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cf-tedit__import .cf-tedit__btn {
+  white-space: nowrap;
+}
+.cf-tedit__import-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #8a6414;
+  background: #fbf5e8;
+  border: 1px solid #c08a21;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
 /* G5 — ligne d'outils (aimant routier, Simplifier) et panneau Simplifier. */
 .cf-tedit__tools {
   display: flex;
