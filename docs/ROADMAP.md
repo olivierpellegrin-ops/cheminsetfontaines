@@ -139,6 +139,15 @@
       échecs = logs en issue auto fermée au run vert suivant ;
       `accept_data_loss` uniquement en dispatch manuel explicite
 - [x] Build production Ready validé (public + back office + viewer)
+- [x] **Stockage prod (30/11)** : abstraction `lib/storage.ts` — uploads du
+      back-office (GPX, photo principale, capture viewer, albums) en Vercel
+      Blob quand `BLOB_READ_WRITE_TOKEN` est présent (chemins déterministes,
+      renommage de slug = copie+suppression), écriture `public/` inchangée
+      en dev ; colonne `Route.gpxBlobUrl` + `/api/gpx/<slug>` sert le blob ;
+      `next/image` accepte `*.public.blob.vercel-storage.com`.
+      Limite plateforme : un upload serveur sur Vercel est plafonné à ~4,5 Mo
+      par requête (GPX de randonnée typiques < 1 Mo, capture ~300-500 Ko) ;
+      si un jour un album complet dépasse, passer aux client uploads.
 - [ ] **Bascule DNS Gandi (A + www CNAME, sans toucher MX/SPF/DKIM) — À LA
       TOUTE FIN du chantier, comme acté**, puis checklist post-déploiement
       (robots/sitemap, 301 slugs, **restriction Origins MapTiler**)

@@ -14,6 +14,7 @@ le magasin de l'hébergeur au déploiement.
 | Modèle de texte de l'agent | console.mistral.ai | `MISTRAL_API_KEY` | v0.4 |
 | Back-office (Auth.js, B0) | génération locale : `openssl rand -base64 32` | `AUTH_SECRET` | requis back-office |
 | Viewer GPX admin (tuiles satellite+terrain) | maptiler.com > Dashboard > Credentials | `MAPTILER_KEY` | requis viewer |
+| Stockage des médias en prod (brique « stockage prod ») | dashboard Vercel > Storage > Blob > créer un store + Connect to project (le token est posé par Vercel, jamais dans le repo) | `BLOB_READ_WRITE_TOKEN` | requis uploads en prod |
 | Premier compte admin (seed) | - | `ADMIN_EMAIL`, `ADMIN_PASSWORD` (+ `ADMIN_NAME` optionnel) | requis une fois, puis retirés du `.env` |
 
 Le lien de don Stripe utilisé en v1 est public par nature (Payment Link) :

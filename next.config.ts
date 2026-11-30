@@ -37,6 +37,9 @@ const nextConfig: NextConfig = {
     // v0.2 : files locaux sous /public/photos (voir docs/MEDIA.md).
     remotePatterns: [
       { protocol: "https", hostname: "framerusercontent.com" },
+      // Brique « stockage prod » : médias uploadés via le back-office en
+      // production (Vercel Blob) servis par next/image (ZoomImage, Gallery).
+      { protocol: "https", hostname: "*.public.blob.vercel-storage.com" },
     ],
   },
   async redirects() {

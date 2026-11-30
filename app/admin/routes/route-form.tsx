@@ -31,6 +31,7 @@ export type RouteFormInitial = {
   imageUrl: string | null;
   gpxFileName: string | null;
   gpxUrl: string | null;
+  gpxBlobUrl: string | null;
   imageAlt: string | null;
   photoCount: number;
   photos: { id: string; title: string; imageUrl: string; imageAlt: string | null }[];
@@ -371,11 +372,13 @@ export default function RouteForm({
         file={gpxFile}
         maptilerKey={maptilerKey}
         fallbackGpxUrl={
-          initial?.gpxFileName
-            ? `/gpx/${initial.slug}.gpx`
-            : stravaPrefill
-              ? `/api/admin/traces/${stravaPrefill.traceId}/gpx`
-              : null
+          initial?.gpxBlobUrl
+            ? initial.gpxBlobUrl
+            : initial?.gpxFileName
+              ? `/gpx/${initial.slug}.gpx`
+              : stravaPrefill
+                ? `/api/admin/traces/${stravaPrefill.traceId}/gpx`
+                : null
         }
         presetCamera={initial?.viewerCamera ?? null}
         onUseMetrics={(m, capturePng, cameraJson) => {

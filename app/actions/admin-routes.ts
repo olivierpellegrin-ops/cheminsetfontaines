@@ -3,13 +3,13 @@
 import { z } from "zod";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { mkdir, writeFile, rename, unlink, readFile } from "node:fs/promises";
 import path from "node:path";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { normalizeSlug } from "@/lib/slug";
 import { composeDetailsRaw } from "@/lib/details";
+import { putAsset, moveAsset, deleteAsset, isBlobUrl, isManagedAsset, mimeOf } from "@/lib/storage";
 
 /**
  * Server Actions d'écriture du back-office — jamais d'API route :
@@ -64,13 +64,17 @@ function extOf(name: string): string {
   return m ? m[1].toLowerCase() : "";
 }
 
-/** Écrit un fichier uploadé et retourne le nom enregistré, ou un message d'erreur. */
+/**
+ * Écrit un fichier uploadé et retourne l'URL à stocker en base, ou un
+ * message d'erreur. Brique « stockage prod » : l'écriture passe par
+ * lib/storage.ts — fichier local sous public/ en dev, Vercel Blob en
+ * production (FS Vercel en lecture seule).
+ */
 async function saveFile(
   file: File,
-  dir: string,
   base: string,
   kind: "gpx" | "image"
-): Promise<{ saved?: string; error?: string }> {
+): Promise<{ url: string; error?: undefined } | { url?: undefined; error: string }> {
   if (file.size > (kind === "gpx" ? MAX_GPX_BYTES : MAX_IMG_BYTES)) {
     return {
       error: `« ${file.name} » dépasse la limite (${kind === "gpx" ? "10" : "4"} Mo).`,
@@ -80,28 +84,20 @@ async function saveFile(
   if (kind === "gpx" ? !["gpx", "xml"].includes(ext) : !IMG_EXTS.has(ext)) {
     return { error: `Type de fichier non autorisé : .${ext} (${file.name}).` };
   }
-  await mkdir(dir, { recursive: true });
   const filename = `${base}.${ext}`;
   const buf = Buffer.from(await file.arrayBuffer());
-  await writeFile(path.join(dir, filename), buf);
-  // Règle durable (incident globals.css) : vérifier ce qu'on vient d'écrire.
-  const wrote = await readFile(path.join(dir, filename));
-  if (wrote.length !== buf.length) {
-    return { error: `Écriture incomplète de ${filename} sur le disque. Réessayez.` };
-  }
-  return { saved: filename };
+  const url = await putAsset(kind, filename, buf, mimeOf(filename));
+  return { url };
 }
-
-const gpxDir = () => path.join(process.cwd(), "public", "gpx");
-const imgDir = () => path.join(process.cwd(), "public", "images", "routes");
 
 /** true si le champ FormData est un fichier GPX à traiter. */
 function gpxCheck(v: FormDataEntryValue | null): v is File {
   return v instanceof File && v.size > 0;
 }
 
-/** true si l'URL d'image est un fichier local (uploads), false si externe. */
-const isLocalImage = (url: string | null | undefined): url is string => !!url && url.startsWith("/images/routes/");
+/** true si l'URL d'image est gérée par nos backends (upload local ou blob), false si externe (Framer). */
+const isLocalImage = (url: string | null | undefined): url is string =>
+  isManagedAsset(url);
 
 /** Décode une data URL JPEG (capture 1200×800 du viewer) -> Buffer+extension. */
 async function decodeCapture(capture: string): Promise<{ buf: Buffer; ext: string } | { error: string }> {
@@ -114,28 +110,6 @@ async function decodeCapture(capture: string): Promise<{ buf: Buffer; ext: strin
     return { buf, ext: "jpg" };
   }
   return { error: "Format de capture inattendu." };
-}
-
-/** Renomme silencieusement (absent = rien à faire). */
-async function renameIfExists(from: string, to: string) {
-  try {
-    await rename(from, to);
-  } catch (e: unknown) {
-    if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw new Error(`Impossible de renommer ${path.basename(from)} sur le disque.`);
-    }
-  }
-}
-
-/** Supprime silencieusement (absent = rien à faire). */
-async function unlinkIfExists(p: string) {
-  try {
-    await unlink(p);
-  } catch (e: unknown) {
-    if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw new Error(`Impossible de supprimer ${path.basename(p)} sur le disque.`);
-    }
-  }
 }
 
 /** Camera du viewer (capture 1200x800) depuis le champ cache JSON. */
@@ -252,53 +226,48 @@ export async function createRoute(
     }
   }
 
-  // --- Uploads ---
+  // --- Uploads --- (lib/storage.ts : public/ en dev, Vercel Blob en prod)
   let viewerCamera: { lng: number; lat: number; zoom: number; bearing: number; pitch: number } | null = null;
   let gpxFileName: string | null = null;
+  let gpxBlobUrl: string | null = null;
   const gpx = fd.get("gpxFile");
   if (gpx instanceof File && gpx.size > 0) {
-    const r = await saveFile(gpx, gpxDir(), slug, "gpx");
+    const r = await saveFile(gpx, slug, "gpx");
     if (r.error) return { error: r.error };
     gpxFileName = gpx.name; // nom lisible d'origine (colonne GPX File)
+    gpxBlobUrl = isBlobUrl(r.url) ? r.url : null;
   }
 
   let imageUrl: string | null = null;
   const imageAlt = String(fd.get("imageAlt") ?? "").trim() || null;
   const img = fd.get("imageFile");
   if (img instanceof File && img.size > 0) {
-    const r = await saveFile(img, imgDir(), `${slug}-main`, "image");
+    const r = await saveFile(img, `${slug}-main`, "image");
     if (r.error) return { error: r.error };
-    imageUrl = `/images/routes/${r.saved}`;
+    imageUrl = r.url;
   } else {
     // Capture 1200×800 du viewer (data URL JPEG) -> photo principale
     const capture = String(fd.get("captureDataUrl") ?? "");
     if (capture !== "") {
       const dec = await decodeCapture(capture);
       if ("error" in dec) return { error: dec.error };
-      await mkdir(imgDir(), { recursive: true });
       const filename = `${slug}-main.${dec.ext}`;
-      await writeFile(path.join(imgDir(), filename), dec.buf);
-      const wrote = await readFile(path.join(imgDir(), filename));
-      if (wrote.length !== dec.buf.length) {
-        return { error: `Écriture incomplète de ${filename} sur le disque. Réessayez.` };
-      }
-      imageUrl = `/images/routes/${filename}`;
+      imageUrl = await putAsset("image", filename, dec.buf, mimeOf(filename));
       viewerCamera = parseViewerCamera(fd.get("captureCamera"));
     }
   }
 
   // Album photos : lignes photo.file-N / photo.title-N / photo.alt-N
   const photoRows: { title: string; imageUrl: string; imageAlt: string | null }[] = [];
-  const dir = imgDir();
   for (let i = 0; ; i++) {
     const f = fd.get(`photo.file-${i}`);
     if (!(f instanceof File)) break;
     if (f.size === 0) continue;
-    const r = await saveFile(f, dir, `${slug}-${String(i + 1).padStart(2, "0")}`, "image");
+    const r = await saveFile(f, `${slug}-${String(i + 1).padStart(2, "0")}`, "image");
     if (r.error) return { error: r.error };
     photoRows.push({
       title: String(fd.get(`photo.title-${i}`) ?? "").trim() || f.name,
-      imageUrl: `/images/routes/${r.saved}`,
+      imageUrl: r.url,
       imageAlt: String(fd.get(`photo.alt-${i}`) ?? "").trim() || null,
     });
   }
@@ -313,6 +282,7 @@ export async function createRoute(
       difficulty: data.difficulty,
       description: data.description,
       gpxFileName,
+      gpxBlobUrl,
       imageUrl,
       imageAlt,
       townshipLabel: data.townshipLabel,
@@ -417,21 +387,19 @@ export async function updateRoute(
     }
   }
 
-  // --- Slug modifié : déplacer GPX, photo principale et photos locales ---
+  // --- Slug modifié : déplacer GPX, photo principale et photos gérées ---
+  // (lib/storage.ts : rename disque en local, copie+suppression en Blob)
+  let gpxBlobUrl = existing.gpxBlobUrl;
+  let imageUrl = existing.imageUrl;
   if (slug !== existing.slug) {
-    await renameIfExists(
-      path.join(gpxDir(), `${existing.slug}.gpx`),
-      path.join(gpxDir(), `${slug}.gpx`)
-    );
-    const oldMain = isLocalImage(existing.imageUrl)
-      ? path.basename(existing.imageUrl)
-      : null;
-    if (oldMain) {
-      const ext = extOf(oldMain) || "jpg";
-      await renameIfExists(
-        path.join(imgDir(), oldMain),
-        path.join(imgDir(), `${slug}-main.${ext}`)
-      );
+    if (existing.gpxBlobUrl) {
+      gpxBlobUrl = await moveAsset(existing.gpxBlobUrl, "gpx", `${slug}.gpx`);
+    } else {
+      await moveAsset(`/gpx/${existing.slug}.gpx`, "gpx", `${slug}.gpx`);
+    }
+    if (isLocalImage(existing.imageUrl)) {
+      const ext = extOf(path.basename(existing.imageUrl)) || "jpg";
+      imageUrl = await moveAsset(existing.imageUrl, "image", `${slug}-main.${ext}`);
     }
     for (const p of existing.photos) {
       if (!isLocalImage(p.imageUrl)) continue;
@@ -440,12 +408,11 @@ export async function updateRoute(
       // pattern <oldSlug>-NN.ext -> <slug>-NN.ext
       const m = oldName.match(/^.*-(\d+)\.([a-z0-9]+)$/i);
       const suffix = m ? `-${m[1]}.${ext}` : `-${Date.now()}.${ext}`;
-      const newName = `${slug}${suffix}`;
-      if (newName !== oldName) {
-        await renameIfExists(path.join(imgDir(), oldName), path.join(imgDir(), newName));
+      const newUrl = await moveAsset(p.imageUrl, "image", `${slug}${suffix}`);
+      if (newUrl !== p.imageUrl) {
         await prisma.routePhoto.update({
           where: { id: p.id },
-          data: { imageUrl: `/images/routes/${newName}` },
+          data: { imageUrl: newUrl },
         });
       }
     }
@@ -455,23 +422,23 @@ export async function updateRoute(
   let gpxFileName = existing.gpxFileName;
   const gpx = fd.get("gpxFile");
   if (gpx instanceof File && gpx.size > 0) {
-    const r = await saveFile(gpx, gpxDir(), slug, "gpx");
+    const r = await saveFile(gpx, slug, "gpx");
     if (r.error) return { error: r.error };
     gpxFileName = gpx.name;
+    gpxBlobUrl = isBlobUrl(r.url) ? r.url : null;
   }
 
   // --- Photo principale : fichier manuel OU capture, sinon inchangée ---
-  let imageUrl = existing.imageUrl;
   let viewerCamera: { lng: number; lat: number; zoom: number; bearing: number; pitch: number } | null =
     existing.viewerCamera as { lng: number; lat: number; zoom: number; bearing: number; pitch: number } | null;
   const img = fd.get("imageFile");
   if (img instanceof File && img.size > 0) {
-    const r = await saveFile(img, imgDir(), `${slug}-main`, "image");
+    const r = await saveFile(img, `${slug}-main`, "image");
     if (r.error) return { error: r.error };
-    if (isLocalImage(existing.imageUrl) && path.basename(existing.imageUrl) !== r.saved) {
-      await unlinkIfExists(path.join(imgDir(), path.basename(existing.imageUrl)));
+    if (isLocalImage(existing.imageUrl) && existing.imageUrl !== r.url) {
+      await deleteAsset(existing.imageUrl);
     }
-    imageUrl = `/images/routes/${r.saved}`;
+    imageUrl = r.url;
   } else {
     const capture = String(fd.get("captureDataUrl") ?? "");
     if (capture !== "") {
@@ -479,11 +446,9 @@ export async function updateRoute(
       if ("error" in dec) return { error: dec.error };
       const filename = `${slug}-main.${dec.ext}`;
       if (isLocalImage(existing.imageUrl) && path.basename(existing.imageUrl) !== filename) {
-        await unlinkIfExists(path.join(imgDir(), path.basename(existing.imageUrl)));
+        await deleteAsset(existing.imageUrl);
       }
-      await mkdir(imgDir(), { recursive: true });
-      await writeFile(path.join(imgDir(), filename), dec.buf);
-      imageUrl = `/images/routes/${filename}`;
+      imageUrl = await putAsset("image", filename, dec.buf, mimeOf(filename));
       viewerCamera = parseViewerCamera(fd.get("captureCamera"));
     }
   }
@@ -496,11 +461,11 @@ export async function updateRoute(
     const f = fd.get(`photo.file-${i}`);
     if (!(f instanceof File)) break;
     if (f.size === 0) continue;
-    const r = await saveFile(f, imgDir(), `${slug}-${String(startIndex + i).padStart(2, "0")}`, "image");
+    const r = await saveFile(f, `${slug}-${String(startIndex + i).padStart(2, "0")}`, "image");
     if (r.error) return { error: r.error };
     newPhotos.push({
       title: String(fd.get(`photo.title-${i}`) ?? "").trim() || f.name,
-      imageUrl: `/images/routes/${r.saved}`,
+      imageUrl: r.url,
       imageAlt: String(fd.get(`photo.alt-${i}`) ?? "").trim() || null,
       routeId: existing.id,
     });
@@ -520,6 +485,7 @@ export async function updateRoute(
       difficulty: data.difficulty,
       description: data.description,
       gpxFileName,
+      gpxBlobUrl,
       imageUrl,
       imageAlt,
       townshipLabel: data.townshipLabel,
@@ -570,14 +536,18 @@ export async function deleteRoute(fd: FormData): Promise<void> {
   if (!route) return;
 
   // Fichiers (les anciennes routes Framer ont des images distantes : on ne
-  // touche qu'aux fichiers locaux sous /public)
-  await unlinkIfExists(path.join(gpxDir(), `${route.slug}.gpx`));
+  // touche qu'aux médias gérés — fichiers locaux sous public/ ou blobs)
+  if (route.gpxBlobUrl) {
+    await deleteAsset(route.gpxBlobUrl);
+  } else {
+    await deleteAsset(`/gpx/${route.slug}.gpx`);
+  }
   if (isLocalImage(route.imageUrl)) {
-    await unlinkIfExists(path.join(imgDir(), path.basename(route.imageUrl)));
+    await deleteAsset(route.imageUrl);
   }
   for (const p of route.photos) {
     if (isLocalImage(p.imageUrl)) {
-      await unlinkIfExists(path.join(imgDir(), path.basename(p.imageUrl)));
+      await deleteAsset(p.imageUrl);
     }
   }
 

@@ -20,6 +20,7 @@
   "dependencies": {
     "@mapbox/togeojson": "^0.16.2",
     "@prisma/client": "^6.2.1",
+    "@vercel/blob": "^2.9.0",
     "@react-email/body": "0.3.0",
     "@react-email/container": "0.0.16",
     "@react-email/head": "0.0.13",
