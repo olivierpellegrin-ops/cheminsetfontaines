@@ -74,20 +74,21 @@ async function saveFile(
   file: File,
   base: string,
   kind: "gpx" | "image"
-): Promise<{ url: string; error?: undefined } | { url?: undefined; error: string }> {
+): Promise<{ url: string | null; error: string | null }> {
   if (file.size > (kind === "gpx" ? MAX_GPX_BYTES : MAX_IMG_BYTES)) {
     return {
+      url: null,
       error: `« ${file.name} » dépasse la limite (${kind === "gpx" ? "10" : "4"} Mo).`,
     };
   }
   const ext = kind === "gpx" ? extOf(file.name) || "gpx" : extOf(file.name);
   if (kind === "gpx" ? !["gpx", "xml"].includes(ext) : !IMG_EXTS.has(ext)) {
-    return { error: `Type de fichier non autorisé : .${ext} (${file.name}).` };
+    return { url: null, error: `Type de fichier non autorisé : .${ext} (${file.name}).` };
   }
   const filename = `${base}.${ext}`;
   const buf = Buffer.from(await file.arrayBuffer());
   const url = await putAsset(kind, filename, buf, mimeOf(filename));
-  return { url };
+  return { url, error: null };
 }
 
 /** true si le champ FormData est un fichier GPX à traiter. */
@@ -233,7 +234,7 @@ export async function createRoute(
   const gpx = fd.get("gpxFile");
   if (gpx instanceof File && gpx.size > 0) {
     const r = await saveFile(gpx, slug, "gpx");
-    if (r.error) return { error: r.error };
+    if (r.error || !r.url) return { error: r.error ?? "Écriture du fichier impossible. Réessayez." };
     gpxFileName = gpx.name; // nom lisible d'origine (colonne GPX File)
     gpxBlobUrl = isBlobUrl(r.url) ? r.url : null;
   }
@@ -243,7 +244,7 @@ export async function createRoute(
   const img = fd.get("imageFile");
   if (img instanceof File && img.size > 0) {
     const r = await saveFile(img, `${slug}-main`, "image");
-    if (r.error) return { error: r.error };
+    if (r.error || !r.url) return { error: r.error ?? "Écriture du fichier impossible. Réessayez." };
     imageUrl = r.url;
   } else {
     // Capture 1200×800 du viewer (data URL JPEG) -> photo principale
@@ -264,7 +265,7 @@ export async function createRoute(
     if (!(f instanceof File)) break;
     if (f.size === 0) continue;
     const r = await saveFile(f, `${slug}-${String(i + 1).padStart(2, "0")}`, "image");
-    if (r.error) return { error: r.error };
+    if (r.error || !r.url) return { error: r.error ?? "Écriture du fichier impossible. Réessayez." };
     photoRows.push({
       title: String(fd.get(`photo.title-${i}`) ?? "").trim() || f.name,
       imageUrl: r.url,
@@ -423,7 +424,7 @@ export async function updateRoute(
   const gpx = fd.get("gpxFile");
   if (gpx instanceof File && gpx.size > 0) {
     const r = await saveFile(gpx, slug, "gpx");
-    if (r.error) return { error: r.error };
+    if (r.error || !r.url) return { error: r.error ?? "Écriture du fichier impossible. Réessayez." };
     gpxFileName = gpx.name;
     gpxBlobUrl = isBlobUrl(r.url) ? r.url : null;
   }
@@ -434,7 +435,7 @@ export async function updateRoute(
   const img = fd.get("imageFile");
   if (img instanceof File && img.size > 0) {
     const r = await saveFile(img, `${slug}-main`, "image");
-    if (r.error) return { error: r.error };
+    if (r.error || !r.url) return { error: r.error ?? "Écriture du fichier impossible. Réessayez." };
     if (isLocalImage(existing.imageUrl) && existing.imageUrl !== r.url) {
       await deleteAsset(existing.imageUrl);
     }
@@ -462,7 +463,7 @@ export async function updateRoute(
     if (!(f instanceof File)) break;
     if (f.size === 0) continue;
     const r = await saveFile(f, `${slug}-${String(startIndex + i).padStart(2, "0")}`, "image");
-    if (r.error) return { error: r.error };
+    if (r.error || !r.url) return { error: r.error ?? "Écriture du fichier impossible. Réessayez." };
     newPhotos.push({
       title: String(fd.get(`photo.title-${i}`) ?? "").trim() || f.name,
       imageUrl: r.url,
