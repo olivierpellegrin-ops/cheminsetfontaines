@@ -121,6 +121,8 @@
 .cf-tedit__modes {
   display: flex;
   gap: 8px;
+  /* G4 : 5 boutons en création (Dessin en plus) → retour à la ligne propre. */
+  flex-wrap: wrap;
 }
 .cf-tedit__mode {
   flex: 1;
@@ -202,4 +204,61 @@
   background: linear-gradient(90deg, #1c6b3a 0 50%, #a3252c 50% 100%);
   border: 2px solid #ffffff;
   box-shadow: 0 0 0 1px rgba(20, 20, 20, 0.45);
+}
+
+/* G4 — création from scratch : champ titre dans l'en-tête, recherche
+   commune/adresse (MapTiler Geocoding) dans le panneau. */
+.cf-tedit__title-input {
+  border: 1px solid #d2dccb;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 14px;
+  min-width: 220px;
+  color: #163c32;
+  font-family: inherit;
+}
+.cf-tedit__title-input:focus {
+  outline: 2px solid #c08a21;
+  outline-offset: 1px;
+}
+.cf-tedit__geo {
+  display: flex;
+  gap: 8px;
+}
+.cf-tedit__geo input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #d2dccb;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-family: inherit;
+  color: #43534a;
+}
+.cf-tedit__geo input:focus {
+  outline: 2px solid #c08a21;
+  outline-offset: 1px;
+}
+.cf-tedit__geo-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cf-tedit__geo-results button {
+  text-align: left;
+  background: #f6f8f6;
+  border: 1px solid #e3e8e0;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  color: #43534a;
+  font-family: inherit;
+}
+.cf-tedit__geo-results button:hover {
+  border-color: #c08a21;
+  background: #fbf5e8;
 }

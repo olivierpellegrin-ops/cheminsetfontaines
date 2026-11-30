@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "crypto";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -107,4 +108,59 @@ export async function restoreTraceOriginal(
   });
   revalidatePath("/admin/traces");
   return { ok: true };
+}
+
+/**
+ * Brique G4 — création d'un tracé from scratch depuis l'éditeur plein écran
+ * (spec « cf-spec-editeur-gpx » §13.4) : le tracé dessiné entre DIRECTEMENT
+ * dans le pipeline au statut SELECTED (liste 2 « Sélectionnés », décision
+ * D3) avec un titre local (titleSource = local : la synchro Strava ne le
+ * touchera jamais). `stravaId` synthétique préfixé « local- » : les ids
+ * Strava sont numériques, aucune collision possible, et la synchronisation
+ * (qui matche sur stravaId) ignore ces lignes. Distance/D+ sont calculées
+ * côté client sur les points dessinés (haversine, seuil 3 m — mêmes
+ * métriques que le viewer) ; l'altitude des points dessinés étant nulle,
+ * le D+ d'un tracé créé vaut 0 tant qu'il n'est pas édité.
+ */
+export async function createTraceFromScratch(
+  title: string,
+  gpx: string,
+  distanceM: number | null,
+  elevDiffM: number | null
+): Promise<{ ok: boolean; traceId?: string; error?: string }> {
+  const session = await auth();
+  if (!session?.user) throw new Error("Non autorisé");
+
+  const t = title.trim();
+  if (t.length < 1 || t.length > 120) {
+    return { ok: false, error: "Titre obligatoire (120 caractères max)." };
+  }
+  const trimmed = gpx.trim();
+  if (trimmed.length < 50 || !trimmed.includes("<trkpt")) {
+    return { ok: false, error: "GPX invalide : aucun point de trace." };
+  }
+  if (trimmed.length > 10_000_000) {
+    return { ok: false, error: "GPX trop volumineux (plus de 10 Mo)." };
+  }
+  const num = (v: number | null) =>
+    v != null && Number.isFinite(v) ? v : null;
+
+  const trace = await prisma.stravaTrace.create({
+    data: {
+      stravaId: `local-${randomUUID()}`,
+      stravaTitle: t,
+      localTitle: t,
+      titleSource: "local",
+      sportType: "Hike",
+      startTime: new Date(),
+      distanceM: num(distanceM),
+      elevDiffM: num(elevDiffM),
+      status: "SELECTED",
+      gpxContent: trimmed,
+      gpxFetchedAt: new Date(),
+    },
+    select: { id: true },
+  });
+  revalidatePath("/admin/traces");
+  return { ok: true, traceId: trace.id };
 }

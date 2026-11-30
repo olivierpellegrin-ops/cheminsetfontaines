@@ -11,6 +11,7 @@ import {
   type EditPoint,
 } from "@/lib/gpx-edit";
 import {
+  createTraceFromScratch,
   restoreTraceOriginal,
   saveTraceEdit,
 } from "@/app/actions/admin-traces";
@@ -43,8 +44,13 @@ import {
  * coordonnées du départ) et mode Insertion (dessiner de nouveaux points
  * ENTRE deux points voisins). Les points dessinés n'ont ni <ele> ni <time> :
  * le sérialiseur les omet proprement. Une série dessinée = UNE étape d'undo.
- * G3 ajoutera l'enregistrement en base : ici, la sortie d'une édition reste
- * le bouton « Télécharger le GPX corrigé ».
+ * G3 a livré l'enregistrement en base (Enregistrer / Restaurer l'original).
+ *
+ * G4 — création from scratch (page /admin/traces/nouveau, create = true) :
+ * recherche commune/adresse (MapTiler Geocoding, clé existante), dessin
+ * point à point (mode Dessin), fermeture de boucle ; « Créer le tracé »
+ * fait entrer le tracé dans le pipeline au statut SELECTED (titre local,
+ * décision D3 des specs) puis ouvre l'éditeur du nouveau tracé.
  *
  * Le GPX est parsé et resérialisé dans le navigateur (lib/gpx-edit.ts) :
  * <ele>/<time> des points conservés sont recopiés tels quels.
@@ -72,8 +78,12 @@ type LineFeature = {
   geometry: { type: "LineString"; coordinates: [number, number][] };
 };
 
-/** Modes d'édition : sélection, ou saisie Liaison/Insertion (G2). */
-type EditMode = "point" | "rect" | "link" | "insert";
+/** Modes d'édition : sélection, saisie Liaison/Insertion (G2), dessin
+ * point à point en création (G4). */
+type EditMode = "point" | "rect" | "link" | "insert" | "draw";
+
+/** Résultat de recherche MapTiler Geocoding (G4) : libellé + position. */
+type GeoResult = { label: string; lng: number; lat: number };
 
 const emptyPoints: PtCollection = { type: "FeatureCollection", features: [] };
 const emptyLine: LineFeature = {
@@ -106,6 +116,7 @@ function pointsToLine(points: EditPoint[]): LineFeature {
 
 /** Cadrage automatique sur l'emprise des points, marge 15 % (même math que le viewer). */
 function fitBoundsToPoints(map: maplibregl.Map, points: EditPoint[]) {
+  if (points.length === 0) return;
   const lons = points.map((p) => p.lng);
   const lats = points.map((p) => p.lat);
   const padX = (Math.max(...lons) - Math.min(...lons)) * 0.25 + 0.005;
@@ -127,14 +138,18 @@ export default function TraceEditor({
   maptilerKey,
   hasOriginal,
   editedAt,
+  create = false,
 }: {
-  traceId: string;
+  /** null en création (G4) : aucun GPX à lire, la page est /admin/traces/nouveau. */
+  traceId: string | null;
   title: string;
   maptilerKey: string;
   /** G3 : un original est archivé → bouton « Restaurer l'original ». */
   hasOriginal: boolean;
   /** G3 : date de la dernière sauvegarde (null si jamais édité). */
   editedAt: Date | null;
+  /** G4 : mode création from scratch (recherche, dessin, « Créer le tracé »). */
+  create?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rectBoxRef = useRef<HTMLDivElement | null>(null);
@@ -165,9 +180,9 @@ export default function TraceEditor({
   const anchorIdsRef = useRef<Set<number>>(new Set());
   const runSnapshotPushedRef = useRef(false);
 
-  const [points, setPoints] = useState<EditPoint[] | null>(null);
+  const [points, setPoints] = useState<EditPoint[] | null>(create ? [] : null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [mode, setMode] = useState<EditMode>("point");
+  const [mode, setMode] = useState<EditMode>(create ? "draw" : "point");
   const [history, setHistory] = useState<EditPoint[][]>([]);
   const [future, setFuture] = useState<EditPoint[][]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -178,12 +193,21 @@ export default function TraceEditor({
   const [linkIdx, setLinkIdx] = useState<number | null>(null);
   const [insA, setInsA] = useState<number | null>(null);
   const [insB, setInsB] = useState<number | null>(null);
+  // G4 — création from scratch : titre saisi, recherche commune/adresse
+  // (MapTiler Geocoding) et ses résultats.
+  const [titleInput, setTitleInput] = useState(title);
+  const [geoQuery, setGeoQuery] = useState("");
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoResults, setGeoResults] = useState<GeoResult[]>([]);
+  const [geoError, setGeoError] = useState<string | null>(null);
 
   const metrics = useMemo(
     () => (points ? computeEditMetrics(points) : null),
     [points]
   );
   const dirty = points != null && points !== baselineRef.current;
+  // G4 : la création exige un titre et au moins 2 points dessinés.
+  const canCreate = create && (points?.length ?? 0) >= 2 && titleInput.trim().length > 0;
 
   // Les modes sont lus par des handlers DOM : ils vivent aussi en ref.
   // Changer de mode termine toute saisie Liaison/Insertion en cours.
@@ -199,7 +223,9 @@ export default function TraceEditor({
   }, [points]);
 
   // Lecture du GPX via la route admin existante (même canal que l'aperçu [Voir]).
+  // En création (G4), il n'y a rien à lire : la carte démarre vide.
   useEffect(() => {
+    if (create) return;
     setError(null);
     let cancelled = false;
     fetch(`/api/admin/traces/${traceId}/gpx`)
@@ -221,7 +247,7 @@ export default function TraceEditor({
     return () => {
       cancelled = true;
     };
-  }, [traceId]);
+  }, [traceId, create]);
 
   // Remise à zéro des feature-states (les ids = index changent de sens
   // après chaque mutation du tableau de points).
@@ -391,6 +417,9 @@ export default function TraceEditor({
           .filter((n) => Number.isFinite(n));
         if (idxs.length === 0) return;
         const m = modeRef.current;
+        // Dessin (G4) : un clic sur un point existant ne fait rien — la
+        // sélection passe par les modes Point/Rectangle (ou clic droit).
+        if (m === "draw") return;
         if (m === "link") {
           handleLinkPointClick(pickLinkIdx(idxs));
           return;
@@ -488,6 +517,11 @@ export default function TraceEditor({
           handleInsertMapClick(e.lngLat);
           return;
         }
+        // Dessin (G4) : chaque clic sur la carte ajoute un point à la fin.
+        if (m === "draw") {
+          handleDrawMapClick(e.lngLat);
+          return;
+        }
         setSelected(new Set());
       });
       // Survol d'un point : halo + curseur.
@@ -518,6 +552,10 @@ export default function TraceEditor({
         }
       });
 
+      // Création (G4) : pas de recadrage automatique — le premier point
+      // dessiné ne doit pas déclencher de zoom sauvage ; la carte se pilote
+      // par la recherche (geocoding) et le bouton « Recadrer ».
+      if (create) fittedRef.current = true;
       loadedRef.current = true;
       setMapReady(true);
     });
@@ -675,7 +713,15 @@ export default function TraceEditor({
       points.length >= 2 &&
       Math.abs(first.lat - last.lat) <= 1e-6 &&
       Math.abs(first.lng - last.lng) <= 1e-6;
-    if (isLoop) {
+    if (points.length === 0) {
+      // Création (G4) : aucun point dessiné, aucune épingle.
+      startMarkerRef.current?.remove();
+      startMarkerRef.current = null;
+      endMarkerRef.current?.remove();
+      endMarkerRef.current = null;
+      fusionMarkerRef.current?.remove();
+      fusionMarkerRef.current = null;
+    } else if (isLoop) {
       startMarkerRef.current?.remove();
       startMarkerRef.current = null;
       endMarkerRef.current?.remove();
@@ -704,17 +750,23 @@ export default function TraceEditor({
       } else {
         startMarkerRef.current.setLngLat([first.lng, first.lat]);
       }
-      if (!endMarkerRef.current) {
-        const mk = new maplibregl.Marker({ color: "#a3252c" })
-          .setLngLat([last.lng, last.lat])
-          .addTo(map);
-        mk.getElement().style.pointerEvents = "none";
-        endMarkerRef.current = mk;
+      if (points.length >= 2) {
+        if (!endMarkerRef.current) {
+          const mk = new maplibregl.Marker({ color: "#a3252c" })
+            .setLngLat([last.lng, last.lat])
+            .addTo(map);
+          mk.getElement().style.pointerEvents = "none";
+          endMarkerRef.current = mk;
+        } else {
+          endMarkerRef.current.setLngLat([last.lng, last.lat]);
+        }
       } else {
-        endMarkerRef.current.setLngLat([last.lng, last.lat]);
+        // Un seul point dessiné (G4) : épingle de départ seule.
+        endMarkerRef.current?.remove();
+        endMarkerRef.current = null;
       }
     }
-    if (!fittedRef.current) {
+    if (!fittedRef.current && points.length > 0) {
       fittedRef.current = true;
       fitBoundsToPoints(map, points);
     }
@@ -1009,7 +1061,8 @@ export default function TraceEditor({
       return;
     }
     const keep = pts.filter((_, i) => !sel.has(i));
-    if (keep.length < 2) {
+    // En création (G4), tout supprimer est permis : on redessine ensuite.
+    if (keep.length < 2 && !create) {
       setStatus("Impossible : un tracé doit garder au moins 2 points.");
       return;
     }
@@ -1019,7 +1072,9 @@ export default function TraceEditor({
     setSelected(new Set());
     setPoints(keep);
     setStatus(
-      `${count} point(s) supprimé(s) — tracé reconstruit sur les ${keep.length} points restants.`
+      keep.length >= 2
+        ? `${count} point(s) supprimé(s) — tracé reconstruit sur les ${keep.length} points restants.`
+        : `${count} point(s) supprimé(s) — plus de points : dessine pour recommencer.`
     );
   }
 
@@ -1051,19 +1106,21 @@ export default function TraceEditor({
     const map = mapRef.current;
     const pts = pointsRef.current;
     if (map && pts && pts.length > 0) fitBoundsToPoints(map, pts);
+    else if (create) setStatus("Aucun point à cadrer : dessine d'abord le tracé.");
   }
 
   /** Sortie G1 : le GPX corrigé en téléchargement local (l'archive en base passe par « Enregistrer », G3). */
   function download() {
     const pts = pointsRef.current;
-    if (!pts) return;
-    const gpx = pointsToGpx(pts, title);
+    if (!pts || pts.length < 2) return;
+    const name = create ? titleInput.trim() || "Tracé" : title;
+    const gpx = pointsToGpx(pts, name);
     const blob = new Blob([gpx], { type: "application/gpx+xml" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    const safe = title.replace(/[<>:"/\\|?*]/g, "-").trim() || "trace";
-    a.download = `${safe} (corrigé).gpx`;
+    const safe = name.replace(/[<>:"/\\|?*]/g, "-").trim() || "trace";
+    a.download = create ? `${safe}.gpx` : `${safe} (corrigé).gpx`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1130,6 +1187,133 @@ export default function TraceEditor({
     }
   }
 
+  /**
+   * G4 — dessin : chaque clic ajoute un point à la fin du tracé en cours de
+   * création. Contrairement aux séries Liaison/Insertion (une série = une
+   * annulation), chaque point dessiné est SA PROPRE étape d'annulation :
+   * Ctrl+Z retire le dernier point, comme dans gpx.studio.
+   */
+  function handleDrawMapClick(lngLat: { lat: number; lng: number }) {
+    const pts = pointsRef.current;
+    if (!pts) return;
+    setHistory((h) => [...h, pts]);
+    setFuture([]);
+    setPoints([...pts, { lat: lngLat.lat, lng: lngLat.lng, ele: null, time: null }]);
+  }
+
+  /** G4 — ferme la boucle du tracé dessiné sur son point de départ. */
+  function closeLoopDraw() {
+    const pts = pointsRef.current;
+    if (!pts || pts.length < 2) return;
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    if (
+      Math.abs(first.lat - last.lat) <= 1e-6 &&
+      Math.abs(first.lng - last.lng) <= 1e-6
+    ) {
+      setStatus("Le tracé est déjà fermé : premier et dernier points coïncident.");
+      return;
+    }
+    setHistory((h) => [...h, pts]);
+    setFuture([]);
+    setPoints([
+      ...pts,
+      { lat: first.lat, lng: first.lng, ele: first.ele, time: first.time },
+    ]);
+    setStatus("Boucle fermée : le tracé revient à son point de départ.");
+  }
+
+  /**
+   * G4 — recherche commune/adresse (MapTiler Geocoding, clé existante, zéro
+   * inscription). La réponse est un GeoJSON FeatureCollection ; le libellé
+   * vient de place_name (repli text), la position de geometry.coordinates
+   * (repli center). Best-effort : une erreur réseau ne bloque jamais le
+   * dessin, elle s'affiche dans le panneau.
+   */
+  async function runGeoSearch() {
+    const q = geoQuery.trim();
+    if (!q || geoBusy) return;
+    setGeoBusy(true);
+    setGeoError(null);
+    try {
+      const res = await fetch(
+        `https://api.maptiler.com/geocoding/${encodeURIComponent(q)}.json?key=${encodeURIComponent(maptilerKey)}&language=fr&limit=5`
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as {
+        features?: {
+          place_name?: string;
+          text?: string;
+          center?: unknown;
+          geometry?: { coordinates?: unknown };
+        }[];
+      };
+      const results: GeoResult[] = [];
+      for (const f of data.features ?? []) {
+        const raw = Array.isArray(f.center) ? f.center : f.geometry?.coordinates;
+        const label = f.place_name ?? f.text;
+        if (
+          !label ||
+          !Array.isArray(raw) ||
+          typeof raw[0] !== "number" ||
+          typeof raw[1] !== "number"
+        ) {
+          continue;
+        }
+        results.push({ label, lng: raw[0], lat: raw[1] });
+      }
+      setGeoResults(results);
+      if (results.length === 0) setStatus("Aucun résultat pour cette recherche.");
+    } catch (e) {
+      setGeoError(
+        `Recherche impossible : ${e instanceof Error ? e.message : String(e)}.`
+      );
+    } finally {
+      setGeoBusy(false);
+    }
+  }
+
+  /** G4 — saute à un résultat de recherche (zoom 14 : rue/chemin visible). */
+  function flyToGeo(r: GeoResult) {
+    setGeoResults([]);
+    const map = mapRef.current;
+    if (!map) return;
+    map.flyTo({ center: [r.lng, r.lat], zoom: 14 });
+    setStatus(`Carte centrée sur « ${r.label} » — dessine le tracé point par point.`);
+  }
+
+  /**
+   * G4 — crée le tracé en base (server action) : entrée DIRECTE dans le
+   * pipeline au statut SELECTED (liste « Sélectionnés », D3), titre local,
+   * distance/D+ calculées sur les points dessinés, puis ouverture de
+   * l'éditeur du nouveau tracé.
+   */
+  async function createTrace() {
+    const pts = pointsRef.current;
+    const t = titleInput.trim();
+    if (!create || saving || !pts || pts.length < 2 || !t) return;
+    setSaving(true);
+    try {
+      const m = computeEditMetrics(pts);
+      const res = await createTraceFromScratch(
+        t,
+        pointsToGpx(pts, t),
+        m.distanceKm * 1000,
+        Math.round(m.gainM)
+      );
+      if (!res.ok || !res.traceId) {
+        setStatus(res.error ?? "Échec de la création.");
+        return;
+      }
+      setStatus("Tracé créé dans « Sélectionnés » — ouverture de l'éditeur…");
+      window.location.href = `/admin/traces/${res.traceId}/editer`;
+    } catch (e) {
+      setStatus(`Échec de la création : ${e instanceof Error ? e.message : String(e)}.`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   // Raccourcis clavier : Échap, Suppr, Ctrl+Z / Ctrl+Y (Ctrl+Maj+Z).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1175,8 +1359,23 @@ export default function TraceEditor({
           ← Tracés
         </Link>
         <div className="cf-tedit__titles">
-          <strong>{title}</strong>
-          {dirty ? (
+          {create ? (
+            <input
+              className="cf-tedit__title-input"
+              value={titleInput}
+              onChange={(e) => setTitleInput(e.target.value)}
+              maxLength={120}
+              placeholder="Titre du nouveau tracé"
+              aria-label="Titre du nouveau tracé"
+            />
+          ) : (
+            <strong>{title}</strong>
+          )}
+          {create ? (
+            <span className="cf-tedit__badge cf-tedit__badge--dirty">
+              nouveau tracé
+            </span>
+          ) : dirty ? (
             <span className="cf-tedit__badge cf-tedit__badge--dirty">
               modifications non enregistrées
             </span>
@@ -1192,20 +1391,36 @@ export default function TraceEditor({
           type="button"
           className="cf-tedit__btn"
           onClick={download}
-          disabled={!points}
-          title="Télécharge le GPX reconstruit à partir des points restants"
+          disabled={!points || points.length < 2}
+          title={
+            create
+              ? "Télécharge le GPX dessiné"
+              : "Télécharge le GPX reconstruit à partir des points restants"
+          }
         >
-          Télécharger le GPX corrigé
+          Télécharger le GPX{create ? "" : " corrigé"}
         </button>
-        <button
-          type="button"
-          className="cf-tedit__btn"
-          onClick={save}
-          disabled={!points || !dirty || saving}
-          title="Enregistre le GPX corrigé en base ; l'original est archivé à la première sauvegarde"
-        >
-          {saving ? "Enregistrement…" : "Enregistrer"}
-        </button>
+        {create ? (
+          <button
+            type="button"
+            className="cf-tedit__btn"
+            onClick={createTrace}
+            disabled={!canCreate || saving}
+            title="Crée le tracé dans la liste « Sélectionnés » (statut Sélectionné, titre local), puis ouvre son éditeur"
+          >
+            {saving ? "Création…" : "Créer le tracé"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="cf-tedit__btn"
+            onClick={save}
+            disabled={!points || !dirty || saving}
+            title="Enregistre le GPX corrigé en base ; l'original est archivé à la première sauvegarde"
+          >
+            {saving ? "Enregistrement…" : "Enregistrer"}
+          </button>
+        )}
         {hasOriginal ? (
           <button
             type="button"
@@ -1232,7 +1447,60 @@ export default function TraceEditor({
         <div ref={rectBoxRef} className="cf-tedit__rect" aria-hidden="true" />
 
         <aside className="cf-tedit__panel">
+          {create ? (
+            <>
+              <form
+                className="cf-tedit__geo"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  runGeoSearch();
+                }}
+              >
+                <input
+                  value={geoQuery}
+                  onChange={(e) => setGeoQuery(e.target.value)}
+                  placeholder="Commune ou adresse…"
+                  aria-label="Rechercher une commune ou une adresse"
+                  maxLength={120}
+                />
+                <button
+                  type="submit"
+                  className="cf-tedit__btn"
+                  disabled={geoBusy || !geoQuery.trim()}
+                  title="Centre la carte sur une commune ou une adresse (MapTiler)"
+                >
+                  {geoBusy ? "…" : "Rechercher"}
+                </button>
+              </form>
+              {geoError ? (
+                <p className="cf-tedit__error" role="alert">
+                  {geoError}
+                </p>
+              ) : null}
+              {geoResults.length > 0 ? (
+                <ul className="cf-tedit__geo-results">
+                  {geoResults.map((r, i) => (
+                    <li key={`${r.label}-${i}`}>
+                      <button type="button" onClick={() => flyToGeo(r)}>
+                        {r.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          ) : null}
           <div className="cf-tedit__modes">
+            {create ? (
+              <button
+                type="button"
+                className={`cf-tedit__mode${mode === "draw" ? " is-active" : ""}`}
+                onClick={() => setMode("draw")}
+                title="Chaque clic sur la carte ajoute un point à la fin du tracé"
+              >
+                Dessin
+              </button>
+            ) : null}
             <button
               type="button"
               className={`cf-tedit__mode${mode === "point" ? " is-active" : ""}`}
@@ -1267,7 +1535,9 @@ export default function TraceEditor({
             </button>
           </div>
           <p className="cf-tedit__hint">
-            {mode === "point"
+            {mode === "draw"
+              ? "Chaque clic sur la carte ajoute un point à la fin du tracé (Ctrl+Z retire le dernier point). « Fermer la boucle » referme sur le départ. Pour retirer des points : clic droit + glisser pour les sélectionner, puis Supprimer. La recherche ci-dessus saute à une commune ou une adresse."
+              : mode === "point"
               ? "Cliquez les points un à un (un second clic les retire de la sélection). Clic droit + glisser : sélection rectangulaire, dans tous les modes. Molette : zoomer — les points sont bien séparés à fort zoom. Échap : tout désélectionner."
               : mode === "rect"
               ? "Cliquez-glissez sur la carte : tous les points dans le rectangle rejoignent la sélection. Astuce : le clic droit + glisser fait la même chose dans TOUS les modes — restez en mode Point pour déplacer la carte au glisser-gauche (Maj+clic-glisser fonctionne aussi)."
@@ -1275,8 +1545,19 @@ export default function TraceEditor({
               ? "Prolonger ou refermer : cliquez le point de départ ou d'arrivée (extrémité du tracé) pour ancrer, puis dessinez la suite sur la carte. « Fermer la boucle » (ou clic sur l'autre extrémité) referme le tracé. Une série dessinée = une annulation (Ctrl+Z)."
               : "Compléter un tronçon : cliquez la ligne du tracé à l'endroit à compléter (ou cliquez deux points VOISINS), puis dessinez — chaque clic insère un point dans le tronçon choisi. Pour remplacer un tronçon erroné : supprimez-le d'abord (mode Point ou Rectangle), puis insérez. Une série dessinée = une annulation."}
           </p>
-          {linkIdx != null || insA != null ? (
+          {mode === "draw" || linkIdx != null || insA != null ? (
             <div className="cf-tedit__history">
+              {mode === "draw" ? (
+                <button
+                  type="button"
+                  className="cf-tedit__btn"
+                  onClick={closeLoopDraw}
+                  disabled={(points?.length ?? 0) < 2}
+                  title="Referme le tracé sur son point de départ (le dernier point duplique les coordonnées du premier)"
+                >
+                  Fermer la boucle
+                </button>
+              ) : null}
               {mode === "link" ? (
                 <button
                   type="button"
@@ -1287,17 +1568,19 @@ export default function TraceEditor({
                   Fermer la boucle
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="cf-tedit__btn"
-                onClick={() => {
-                  endRun();
-                  setStatus("Saisie terminée.");
-                }}
-                title="Terminer la saisie en cours (Échap)"
-              >
-                Terminer la saisie
-              </button>
+              {linkIdx != null || insA != null ? (
+                <button
+                  type="button"
+                  className="cf-tedit__btn"
+                  onClick={() => {
+                    endRun();
+                    setStatus("Saisie terminée.");
+                  }}
+                  title="Terminer la saisie en cours (Échap)"
+                >
+                  Terminer la saisie
+                </button>
+              ) : null}
             </div>
           ) : null}
           <div className="cf-tedit__stats">
@@ -1365,9 +1648,9 @@ export default function TraceEditor({
           ) : null}
           {!points && !error ? <p className="cf-tedit__status">Lecture du GPX…</p> : null}
           <p className="cf-tedit__note">
-            Reconnexion automatique : le tracé est la ligne reliant les points restants,
-            aucune interruption possible. L&apos;enregistrement en base arrive avec la
-            brique G3 — pour valider une édition, téléchargez le GPX corrigé.
+            {create
+              ? "Le tracé dessiné entre dans la liste « Sélectionnés » à la création (statut Sélectionné, titre local), puis suit le même pipeline qu'un tracé Strava : édition, « Prêts à publier », création d'itinéraire. Le fond Plan OSM sert à dessiner sur les routes et chemins visibles."
+              : "Reconnexion automatique : le tracé est la ligne reliant les points restants, aucune interruption possible. « Enregistrer » met la version courante en base ; « Restaurer l'original » remet l'archive (conservée)."}
           </p>
         </aside>
       </div>
