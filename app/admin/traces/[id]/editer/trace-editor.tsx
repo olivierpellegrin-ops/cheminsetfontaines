@@ -184,13 +184,28 @@ export default function TraceEditor({
   // on édite sur les routes/chemins visibles, pas sur le satellite).
   useEffect(() => {
     if (!containerRef.current || !maptilerKey) return;
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: `https://api.maptiler.com/maps/basic-v2/style.json?key=${maptilerKey}`,
-      center: [1.55, 45.1],
-      zoom: 6,
-      attributionControl: { compact: true },
-    });
+    // Recette 30/11 : une exception levée dans un useEffect n'est JAMAIS
+    // remontée par React (ni overlay dev, ni boundary) — sans ce try/catch,
+    // un constructeur qui échoue (ex. WebGL indisponible) laisse la carte
+    // blanche et muette, sans aucun bouton ni message. On rend l'échec
+    // visible AU MÊME TITRE que les erreurs de style ci-dessous.
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: `https://api.maptiler.com/maps/basic-v2/style.json?key=${maptilerKey}`,
+        center: [1.55, 45.1],
+        zoom: 6,
+        attributionControl: { compact: true },
+      });
+    } catch (e) {
+      setError(
+        `Carte impossible à initialiser : ${
+          e instanceof Error ? e.message : String(e)
+        }. Accélération matérielle désactivée ou WebGL indisponible : active-la (Paramètres du navigateur → Système), ou essaie un autre navigateur, puis recharge la page.`
+      );
+      return;
+    }
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
@@ -200,8 +215,11 @@ export default function TraceEditor({
     // fatale (style/clé), pas les tuiles évanescentes.
     map.on("error", (e) => {
       const msg = e.error instanceof Error ? e.error.message : String(e.error ?? "");
+      // Toujours en console : le bandeau ne montre que la 1re erreur fatale,
+      // la console garde la trace complète pour le diagnostic.
+      console.error("[éditeur tracé] erreur carte :", msg);
       if (errorShownRef.current) return;
-      if (/style|key|401|403|unauthor|forbidden/i.test(msg)) {
+      if (/style|key|401|403|unauthor|forbidden|fetch|network|json/i.test(msg)) {
         errorShownRef.current = true;
         setError(
           `Fond de carte en échec (${msg}). Vérifie MAPTILER_KEY dans le .env puis recharge la page.`
@@ -658,7 +676,13 @@ export default function TraceEditor({
           <button type="button" className="cf-tedit__btn" onClick={fit}>
             Recadrer sur le tracé
           </button>
-          {error ? (
+          {!maptilerKey ? (
+            <p className="cf-tedit__error" role="alert">
+              Clé MapTiler absente du .env (MAPTILER_KEY) : la carte ne peut
+              pas s&apos;afficher. Vérifie la variable puis redémarre
+              <code> npm run dev</code> (le .env n&apos;est lu qu&apos;au démarrage).
+            </p>
+          ) : error ? (
             <p className="cf-tedit__error" role="alert">
               {error}
             </p>
