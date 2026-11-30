@@ -1135,7 +1135,9 @@ export default function TraceEditor({
    */
   async function save() {
     const pts = pointsRef.current;
-    if (!pts || !dirty || saving) return;
+    // Garde de type : traceId est null en création (G4) — « Enregistrer »
+    // n'existe que pour un tracé existant (le narrowing évite string | null).
+    if (!pts || !dirty || saving || !traceId) return;
     setSaving(true);
     try {
       const gpx = pointsToGpx(pts, title);
@@ -1165,7 +1167,9 @@ export default function TraceEditor({
    * La page se recharge pour relire le GPX d'origine.
    */
   async function restoreOriginal() {
-    if (saving) return;
+    // Garde de type : traceId est null en création (G4) — la restauration
+    // n'existe que pour un tracé existant (narrowing string | null).
+    if (saving || !traceId) return;
     const msg = dirty
       ? "Restaurer le GPX d'origine ? Vos modifications NON enregistrées seront perdues : la version courante sera remplacée par l'original."
       : "Restaurer le GPX d'origine ? La version courante sera remplacée par l'original.";
