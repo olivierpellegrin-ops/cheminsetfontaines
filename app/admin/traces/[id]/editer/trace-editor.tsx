@@ -128,6 +128,7 @@ export default function TraceEditor({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const startMarkerRef = useRef<maplibregl.Marker | null>(null);
   const endMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const fusionMarkerRef = useRef<maplibregl.Marker | null>(null);
   const loadedRef = useRef(false);
   const fittedRef = useRef(false);
   const hoverIdRef = useRef<number | null>(null);
@@ -363,21 +364,27 @@ export default function TraceEditor({
       // Clic sur un point : sélection (modes Point/Rectangle) ou ancrage
       // des saisies Liaison/Insertion (G2).
       map.on("click", "gpx-points", (e) => {
-        const idx = Number(e.features?.[0]?.properties?.idx);
-        if (!Number.isFinite(idx)) return;
+        // TOUS les points touchés, pas seulement le premier : sur un tracé
+        // bouclé, le point de fusion porte deux points empilés (index 0 et
+        // dernier, mêmes coordonnées) — n'en considérer qu'un rendrait
+        // l'autre inaccessible au clic.
+        const idxs = (e.features ?? [])
+          .map((f) => Number(f.properties?.idx))
+          .filter((n) => Number.isFinite(n));
+        if (idxs.length === 0) return;
         const m = modeRef.current;
         if (m === "link") {
-          handleLinkPointClick(idx);
+          handleLinkPointClick(pickLinkIdx(idxs));
           return;
         }
         if (m === "insert") {
-          handleInsertPointClick(idx);
+          handleInsertPointClick(pickInsertIdx(idxs));
           return;
         }
         setSelected((s) => {
           const n = new Set(s);
-          if (n.has(idx)) n.delete(idx);
-          else n.add(idx);
+          if (n.has(idxs[0])) n.delete(idxs[0]);
+          else n.add(idxs[0]);
           return n;
         });
       });
@@ -398,21 +405,21 @@ export default function TraceEditor({
           if (pts && pts.length > 0) {
             const candidates =
               m === "link" ? [0, pts.length - 1] : pts.map((_, i) => i);
-            let best = -1;
-            let bestDist = MARKER_HIT_PX;
+            // Tous les points dans le rayon : au point de fusion d'une
+            // boucle, deux points empilés sont à distance ÉGALE — garder
+            // les deux et choisir par validité (voisin de l'ancre,
+            // extrémité), pas par hasard du rendu.
+            const hits: number[] = [];
             for (const i of candidates) {
               const p = map.project([pts[i].lng, pts[i].lat]);
               const d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
-              if (d < bestDist) {
-                bestDist = d;
-                best = i;
-              }
+              if (d < MARKER_HIT_PX) hits.push(i);
             }
-            if (best >= 0) {
+            if (hits.length > 0) {
               if (m === "link") {
-                handleLinkPointClick(best);
+                handleLinkPointClick(pickLinkIdx(hits));
               } else {
-                handleInsertPointClick(best);
+                handleInsertPointClick(pickInsertIdx(hits));
               }
               return;
             }
@@ -541,6 +548,8 @@ export default function TraceEditor({
       startMarkerRef.current = null;
       endMarkerRef.current?.remove();
       endMarkerRef.current = null;
+      fusionMarkerRef.current?.remove();
+      fusionMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
     };
@@ -582,7 +591,11 @@ export default function TraceEditor({
     clearFeatureStates(map);
     ptsSource.setData(pointsToCollection(points));
     lineSource.setData(pointsToLine(points));
-    // Marqueurs départ / arrivée (même code couleur que le viewer).
+    // Marqueurs départ / arrivée (même code couleur que le viewer), OU
+    // marqueur BICOLORE « point de fusion » quand le tracé est bouclé :
+    // départ = arrivée, les deux épingles seraient empilées au même
+    // endroit. À la manière de VisoRando, une seule balise moitié verte
+    // (départ) / moitié rouge (arrivée) signale le point de fusion.
     // pointer-events: none — sans cela l'épingle DOM avale les clics : un
     // clic sur le marqueur ne déclenche NI le clic du calque des points NI
     // le clic carte (symptôme G2 : ancrage Liaison impossible sur les
@@ -590,23 +603,48 @@ export default function TraceEditor({
     // proximité (MARKER_HIT_PX) fait le reste.
     const first = points[0];
     const last = points[points.length - 1];
-    if (!startMarkerRef.current) {
-      const mk = new maplibregl.Marker({ color: "#1c6b3a" })
-        .setLngLat([first.lng, first.lat])
-        .addTo(map);
-      mk.getElement().style.pointerEvents = "none";
-      startMarkerRef.current = mk;
+    const isLoop =
+      points.length >= 2 &&
+      Math.abs(first.lat - last.lat) <= 1e-6 &&
+      Math.abs(first.lng - last.lng) <= 1e-6;
+    if (isLoop) {
+      startMarkerRef.current?.remove();
+      startMarkerRef.current = null;
+      endMarkerRef.current?.remove();
+      endMarkerRef.current = null;
+      if (!fusionMarkerRef.current) {
+        const el = document.createElement("div");
+        el.className = "cf-tedit__fusion";
+        el.title = "Point de fusion : départ = arrivée (tracé bouclé)";
+        el.style.pointerEvents = "none";
+        const mk = new maplibregl.Marker({ element: el, anchor: "center" })
+          .setLngLat([first.lng, first.lat])
+          .addTo(map);
+        fusionMarkerRef.current = mk;
+      } else {
+        fusionMarkerRef.current.setLngLat([first.lng, first.lat]);
+      }
     } else {
-      startMarkerRef.current.setLngLat([first.lng, first.lat]);
-    }
-    if (!endMarkerRef.current) {
-      const mk = new maplibregl.Marker({ color: "#a3252c" })
-        .setLngLat([last.lng, last.lat])
-        .addTo(map);
-      mk.getElement().style.pointerEvents = "none";
-      endMarkerRef.current = mk;
-    } else {
-      endMarkerRef.current.setLngLat([last.lng, last.lat]);
+      fusionMarkerRef.current?.remove();
+      fusionMarkerRef.current = null;
+      if (!startMarkerRef.current) {
+        const mk = new maplibregl.Marker({ color: "#1c6b3a" })
+          .setLngLat([first.lng, first.lat])
+          .addTo(map);
+        mk.getElement().style.pointerEvents = "none";
+        startMarkerRef.current = mk;
+      } else {
+        startMarkerRef.current.setLngLat([first.lng, first.lat]);
+      }
+      if (!endMarkerRef.current) {
+        const mk = new maplibregl.Marker({ color: "#a3252c" })
+          .setLngLat([last.lng, last.lat])
+          .addTo(map);
+        mk.getElement().style.pointerEvents = "none";
+        endMarkerRef.current = mk;
+      } else {
+        endMarkerRef.current.setLngLat([last.lng, last.lat]);
+      }
     }
     if (!fittedRef.current) {
       fittedRef.current = true;
@@ -694,6 +732,35 @@ export default function TraceEditor({
     setPoints(side === "end" ? [...pts, dup] : [dup, ...pts]);
     endRun();
     setStatus("Boucle fermée : le tracé revient à son point de départ.");
+  }
+
+  /**
+   * Points empilés (point de fusion d'une boucle : index 0 et dernier aux
+   * MÊMES coordonnées) : un clic ne doit pas désigner l'un des deux au
+   * hasard du rendu. On privilégie le point qui rend l'opération VALIDE —
+   * en Insertion le VOISIN de l'ancre déjà posée, en Liaison l'extrémité
+   * opposée (fermeture) puis une extrémité.
+   */
+  function pickInsertIdx(idxs: number[]): number {
+    const a = insARef.current;
+    if (a != null) {
+      const ok = idxs.find((i) => Math.abs(i - a) === 1);
+      if (ok !== undefined) return ok;
+    }
+    return idxs[0];
+  }
+
+  function pickLinkIdx(idxs: number[]): number {
+    const pts = pointsRef.current;
+    const lastIdx = pts ? pts.length - 1 : -1;
+    const side = linkSideRef.current;
+    if (linkIdxRef.current != null && side) {
+      const opposite = side === "end" ? 0 : lastIdx;
+      if (idxs.includes(opposite)) return opposite;
+    }
+    const end = idxs.find((i) => i === 0 || i === lastIdx);
+    if (end !== undefined) return end;
+    return idxs[0];
   }
 
   /** Liaison — clic sur un point : ancrage (extrémités), fermeture, arrêt. */

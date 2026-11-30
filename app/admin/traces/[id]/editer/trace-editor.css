@@ -192,3 +192,14 @@
   color: #6a7a70;
   line-height: 1.45;
 }
+/* Point de fusion (tracé bouclé, départ = arrivée) : balise moitié
+   verte / moitié rouge à la manière de VisoRando, à la place des deux
+   épingles départ/arrivée qui s'empileraient au même endroit. */
+.cf-tedit__fusion {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #1c6b3a 0 50%, #a3252c 50% 100%);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(20, 20, 20, 0.45);
+}
