@@ -324,6 +324,8 @@ model StravaTrace {
   status       TraceStatus      @default(NEW)
   gpxContent   String?          // GPX (Streams -> GPX), rempli à la sélection (D4)
   gpxFetchedAt DateTime?
+  gpxOriginalContent String?    // G3 : archive du PREMIER GPX, jamais réécrite
+  gpxEditedAt DateTime?         // G3 : dernière édition enregistrée
   routeId      String?          // itinéraire créé depuis cette trace (CONSUMED)
   syncedAt     DateTime         @default(now())
   createdAt    DateTime         @default(now())

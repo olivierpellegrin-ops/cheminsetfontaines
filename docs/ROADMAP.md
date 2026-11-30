@@ -94,8 +94,10 @@
       carte, fermeture de boucle dupliquant le point de départ) et Insertion
       (deux ancres voisines, dessin entre elles), ancres surlignées, undo par
       série dessinée — livrée le 30/11
-- [ ] G3 — sauvegarde en base (`gpxOriginalContent`/`gpxEditedAt`),
-      restaurer l'original, édition des GPX d'itinéraires (pipeline upload)
+- [x] G3 — sauvegarde en base (`gpxOriginalContent`/`gpxEditedAt`), action
+      « Enregistrer » de l'éditeur, « Restaurer l'original » (archive
+      conservée, restauration répétable) ; le pipeline d'itinéraire S4
+      consomme la version éditée (`gpxContent`) — livrée le 30/11
 - [ ] G4 — création from scratch (recherche commune/adresse MapTiler,
       fond Plan OSM, dessin point à point)
 - [ ] G5 — aimant routier (Valhalla/OSRM publics) + outil « Simplifier »

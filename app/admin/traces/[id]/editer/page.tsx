@@ -29,15 +29,23 @@ export default async function EditTracePage({
   // lit par la route admin dédiée, comme le fait l'aperçu [Voir] de S3.)
   const trace = await prisma.stravaTrace.findFirst({
     where: { id, status: { in: ["SELECTED", "BUFFER"] }, NOT: { gpxContent: null } },
-    select: { id: true, localTitle: true },
+    select: { id: true, localTitle: true, gpxEditedAt: true },
   });
   if (!trace) redirect("/admin/traces");
+
+  // G3 : l'archive éventuelle est testée par comptage — jamais de gros
+  // payload (gpxOriginalContent peut peser plusieurs Mo) dans la page.
+  const archived = await prisma.stravaTrace.count({
+    where: { id: trace.id, NOT: { gpxOriginalContent: null } },
+  });
 
   return (
     <TraceEditor
       traceId={trace.id}
       title={trace.localTitle}
       maptilerKey={process.env.MAPTILER_KEY ?? ""}
+      hasOriginal={archived > 0}
+      editedAt={trace.gpxEditedAt}
     />
   );
 }
