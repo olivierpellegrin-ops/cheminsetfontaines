@@ -8,8 +8,10 @@ import {
   computeEditMetrics,
   parseGpxPoints,
   pointsToGpx,
+  simplifyPoints,
   type EditPoint,
 } from "@/lib/gpx-edit";
+import { magnetBetween } from "@/lib/router-engine";
 import {
   createTraceFromScratch,
   restoreTraceOriginal,
@@ -51,6 +53,16 @@ import {
  * point à point (mode Dessin), fermeture de boucle ; « Créer le tracé »
  * fait entrer le tracé dans le pipeline au statut SELECTED (titre local,
  * décision D3 des specs) puis ouvre l'éditeur du nouveau tracé.
+ *
+ * G5 — aimant routier (décision D2) : les tronçons DESSINÉS (Liaison,
+ * Insertion, création) collent aux chemins du réseau OSM via les moteurs
+ * publics Valhalla (piéton) puis OSRM (interface RouterEngine, lib/
+ * router-engine.ts), best-effort — jamais bloquant, jamais sur le tracé
+ * enregistré (E4 : les données collectées font foi) ; les clics dessinés
+ * passent par une file (réponses asynchrones ordonnées) et un jeton de
+ * série annulé par Échap/changement de mode. Outil « Simplifier » (D5) :
+ * Douglas-Peucker maison, manuel, curseur, aperçu pointillé ochre, une
+ * application = une étape d'undo.
  *
  * Le GPX est parsé et resérialisé dans le navigateur (lib/gpx-edit.ts) :
  * <ele>/<time> des points conservés sont recopiés tels quels.
@@ -179,6 +191,14 @@ export default function TraceEditor({
   const insertAfterRef = useRef<number | null>(null);
   const anchorIdsRef = useRef<Set<number>>(new Set());
   const runSnapshotPushedRef = useRef(false);
+  // G5 — aimant routier : les clics dessinés passent par une FILE (les
+  // moteurs publics répondent en asynchrone, la file conserve l'ordre
+  // d'arrivée) et un JETON de série : Échap, changement de mode ou
+  // suppression annule les résultats encore en attente (aucune insertion
+  // orpheline après la fin d'une série).
+  const magnetOnRef = useRef(true);
+  const magnetQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const runTokenRef = useRef(0);
 
   const [points, setPoints] = useState<EditPoint[] | null>(create ? [] : null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -200,6 +220,11 @@ export default function TraceEditor({
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoResults, setGeoResults] = useState<GeoResult[]>([]);
   const [geoError, setGeoError] = useState<string | null>(null);
+  // G5 — aimant routier (persisté entre sessions) et outil « Simplifier »
+  // (D5) : panneau manuel avec curseur + aperçu pointillé.
+  const [magnetOn, setMagnetOn] = useState(true);
+  const [simplifyOpen, setSimplifyOpen] = useState(false);
+  const [tolM, setTolM] = useState(5);
 
   const metrics = useMemo(
     () => (points ? computeEditMetrics(points) : null),
@@ -208,6 +233,36 @@ export default function TraceEditor({
   const dirty = points != null && points !== baselineRef.current;
   // G4 : la création exige un titre et au moins 2 points dessinés.
   const canCreate = create && (points?.length ?? 0) >= 2 && titleInput.trim().length > 0;
+  // G5 (D5) : aperçu de la simplification recalculé à chaque mouvement du
+  // curseur ; jamais appliqué sans le bouton « Appliquer ».
+  const simplifyPreview = useMemo(
+    () =>
+      simplifyOpen && points && points.length >= 3
+        ? simplifyPoints(points, tolM)
+        : null,
+    [simplifyOpen, points, tolM]
+  );
+  const simplifyMetrics = useMemo(
+    () => (simplifyPreview ? computeEditMetrics(simplifyPreview) : null),
+    [simplifyPreview]
+  );
+
+  // G5 — préférence d'aimant persistée localement (jamais côté serveur).
+  useEffect(() => {
+    try {
+      setMagnetOn(window.localStorage.getItem("cf-tedit-magnet") !== "0");
+    } catch {
+      /* localStorage indisponible : préférence par défaut (activé) */
+    }
+  }, []);
+  useEffect(() => {
+    magnetOnRef.current = magnetOn;
+    try {
+      window.localStorage.setItem("cf-tedit-magnet", magnetOn ? "1" : "0");
+    } catch {
+      /* préférence non persistable : sans conséquence */
+    }
+  }, [magnetOn]);
 
   // Les modes sont lus par des handlers DOM : ils vivent aussi en ref.
   // Changer de mode termine toute saisie Liaison/Insertion en cours.
@@ -404,6 +459,24 @@ export default function TraceEditor({
           ],
         },
       });
+
+      // G5 (D5) — calque d'aperçu de l'outil « Simplifier » : ligne pointillée
+      // ochre au-dessus du tracé, SOUS les points (beforeId).
+      map.addSource("gpx-preview-src", { type: "geojson", data: emptyLine });
+      map.addLayer(
+        {
+          id: "gpx-preview-line",
+          type: "line",
+          source: "gpx-preview-src",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": ACCENT_COLOR,
+            "line-width": 3,
+            "line-dasharray": [2, 2],
+          },
+        },
+        "gpx-points"
+      );
 
       // Clic sur un point : sélection (modes Point/Rectangle) ou ancrage
       // des saisies Liaison/Insertion (G2).
@@ -807,6 +880,18 @@ export default function TraceEditor({
     anchorIdsRef.current = next;
   }, [linkIdx, insA, insB, points, mapReady]);
 
+  // G5 (D5) — aperçu de l'outil « Simplifier » : la version simplifiée du
+  // tracé se dessine en pointillés ochre par-dessus l'originale.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !loadedRef.current) return;
+    const src = map.getSource("gpx-preview-src") as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (!src) return;
+    src.setData(simplifyPreview ? pointsToLine(simplifyPreview) : emptyLine);
+  }, [simplifyPreview, mapReady]);
+
   // Curseur croix pendant une saisie dessinable (liaison ancrée ou tronçon
   // d'insertion choisi). Le survol des points garde la priorité (« pointer »).
   useEffect(() => {
@@ -818,6 +903,8 @@ export default function TraceEditor({
 
   /** G2 : termine toute saisie Liaison/Insertion en cours. */
   function endRun() {
+    // G5 : jeton de série — les clics aimantés encore en vol sont annulés.
+    runTokenRef.current += 1;
     linkIdxRef.current = null;
     linkSideRef.current = null;
     insARef.current = null;
@@ -835,6 +922,59 @@ export default function TraceEditor({
     runSnapshotPushedRef.current = true;
     setHistory((h) => [...h, pts]);
     setFuture([]);
+  }
+
+  /**
+   * G5 — aimant routier : points INTERMÉDIAIRES du chemin réseau OSM entre
+   * deux positions, [] si l'aimant est désactivé ou si les moteurs publics
+   * échouent (best-effort : segment droit + message, jamais bloquant).
+   */
+  async function routeInters(
+    from: { lat: number; lng: number },
+    to: { lat: number; lng: number }
+  ): Promise<EditPoint[]> {
+    if (!magnetOnRef.current) return [];
+    const res = await magnetBetween(from, to);
+    if (!res) {
+      setStatus(
+        "Aimant routier indisponible (moteurs publics) : tronçon dessiné en ligne droite. Les moteurs sont best-effort, le dessin n'est jamais bloqué."
+      );
+      return [];
+    }
+    return res.intermediates.map((p) => ({
+      lat: p.lat,
+      lng: p.lng,
+      ele: null,
+      time: null,
+    }));
+  }
+
+  /** G5 — sérialise les clics dessinés : les réponses asynchrones des
+   * moteurs arrivent TOUJOURS dans l'ordre des clics. */
+  function enqueueDraw(fn: () => Promise<void>) {
+    magnetQueueRef.current = magnetQueueRef.current.then(fn).catch((e) => {
+      console.error("[éditeur tracé] aimant routier :", e);
+    });
+  }
+
+  /**
+   * G5 (D5) — applique la simplification aperçue : une suppression de
+   * points (les conservés gardent <ele>/<time> tels quels), donc UNE
+   * étape d'undo. Jamais automatique : l'outil ne s'ouvre que sur demande.
+   */
+  function applySimplify() {
+    const pts = pointsRef.current;
+    const simp = simplifyPreview;
+    if (!pts || !simp || simp.length < 2) return;
+    setHistory((h) => [...h, pts]);
+    setFuture([]);
+    endRun();
+    setSelected(new Set());
+    setPoints(simp.slice());
+    setSimplifyOpen(false);
+    setStatus(
+      `Simplification appliquée : ${pts.length} → ${simp.length} points (tolérance ${tolM} m) — Ctrl+Z pour annuler.`
+    );
   }
 
   /**
@@ -918,7 +1058,13 @@ export default function TraceEditor({
     );
   }
 
-  /** Liaison — clic sur la carte : ajoute un point du côté ancré. */
+  /**
+   * Liaison — clic sur la carte : ajoute le tronçon dessiné du côté ancré.
+   * G5 : avec l'aimant, le clic insère le CHEMIN RÉEL (points intermédiaires
+   * du réseau OSM) entre l'extrémité et le point cliqué. Les clics passent
+   * par la file (ordre garanti) et un jeton de série annulé par Échap ou
+   * changement de mode ; une série dessinée = toujours UNE étape d'undo.
+   */
   function handleLinkMapClick(lngLat: { lat: number; lng: number }) {
     const pts = pointsRef.current;
     const side = linkSideRef.current;
@@ -930,15 +1076,32 @@ export default function TraceEditor({
       );
       return;
     }
-    pushRunSnapshot(pts);
-    const pt: EditPoint = { lat: lngLat.lat, lng: lngLat.lng, ele: null, time: null };
-    if (side === "end") {
-      setPoints([...pts, pt]);
-    } else {
-      setPoints([pt, ...pts]);
-      linkIdxRef.current = anchorIdx + 1;
-      setLinkIdx(anchorIdx + 1);
-    }
+    const token = runTokenRef.current;
+    enqueueDraw(async () => {
+      if (runTokenRef.current !== token) return;
+      const cur = pointsRef.current;
+      if (!cur || cur.length === 0) return;
+      const anchor = side === "end" ? cur[cur.length - 1] : cur[0];
+      const inters = await routeInters(
+        side === "end" ? anchor : lngLat,
+        side === "end" ? lngLat : anchor
+      );
+      if (runTokenRef.current !== token) return;
+      const pts2 = pointsRef.current;
+      if (!pts2 || pts2.length === 0) return;
+      pushRunSnapshot(pts2);
+      const pt: EditPoint = { lat: lngLat.lat, lng: lngLat.lng, ele: null, time: null };
+      if (side === "end") {
+        setPoints([...pts2, ...inters, pt]);
+      } else {
+        setPoints([pt, ...inters, ...pts2]);
+        const a = linkIdxRef.current;
+        if (a != null) {
+          linkIdxRef.current = a + inters.length + 1;
+          setLinkIdx(linkIdxRef.current);
+        }
+      }
+    });
   }
 
   /**
@@ -1022,29 +1185,60 @@ export default function TraceEditor({
     );
   }
 
-  /** Insertion — clic sur la carte : insère un point entre les deux ancres. */
+  /**
+   * Insertion — clic sur la carte : insère le tronçon dessiné entre les deux
+   * ancres. G5 : avec l'aimant, le chemin réel du réseau OSM est inséré
+   * (points intermédiaires puis point cliqué) ; les ancres glissent du
+   * nombre EXACT de points insérés.
+   */
   function handleInsertMapClick(lngLat: { lat: number; lng: number }) {
     const pts = pointsRef.current;
     if (!pts) return;
     const a = insARef.current;
     const b = insBRef.current;
-    const cursor = insertAfterRef.current;
-    if (a == null || b == null || cursor == null) {
+    const cursor0 = insertAfterRef.current;
+    if (a == null || b == null || cursor0 == null) {
       setStatus(
         "Insertion : cliquez la LIGNE du tracé à l'endroit à compléter (ou deux points voisins du tronçon)."
       );
       return;
     }
-    pushRunSnapshot(pts);
-    const next = pts.slice();
-    next.splice(cursor, 0, { lat: lngLat.lat, lng: lngLat.lng, ele: null, time: null });
-    // Les index >= curseur glissent d'un cran : les ancres sont suivies.
-    insARef.current = a >= cursor ? a + 1 : a;
-    setInsA(insARef.current);
-    insBRef.current = b >= cursor ? b + 1 : b;
-    setInsB(insBRef.current);
-    insertAfterRef.current = cursor + 1;
-    setPoints(next);
+    const token = runTokenRef.current;
+    enqueueDraw(async () => {
+      if (runTokenRef.current !== token) return;
+      const cur = pointsRef.current;
+      const cursor = insertAfterRef.current;
+      const a2 = insARef.current;
+      const b2 = insBRef.current;
+      if (
+        !cur ||
+        a2 == null ||
+        b2 == null ||
+        cursor == null ||
+        cursor < 1 ||
+        cursor > cur.length
+      ) {
+        return;
+      }
+      const inters = await routeInters(cur[cursor - 1], lngLat);
+      if (runTokenRef.current !== token) return;
+      const pts2 = pointsRef.current;
+      if (!pts2) return;
+      pushRunSnapshot(pts2);
+      const pt: EditPoint = { lat: lngLat.lat, lng: lngLat.lng, ele: null, time: null };
+      const toAdd = [...inters, pt];
+      const next = pts2.slice();
+      next.splice(cursor, 0, ...toAdd);
+      // Les index >= curseur glissent : les ancres sont suivies au juste
+      // nombre de points insérés (aimant compris).
+      const delta = toAdd.length;
+      insARef.current = a2 >= cursor ? a2 + delta : a2;
+      setInsA(insARef.current);
+      insBRef.current = b2 >= cursor ? b2 + delta : b2;
+      setInsB(insBRef.current);
+      insertAfterRef.current = cursor + delta;
+      setPoints(next);
+    });
   }
 
   /** E1 : suppression de la sélection, le tracé se reconstruit tout seul. */
@@ -1192,17 +1386,29 @@ export default function TraceEditor({
   }
 
   /**
-   * G4 — dessin : chaque clic ajoute un point à la fin du tracé en cours de
-   * création. Contrairement aux séries Liaison/Insertion (une série = une
-   * annulation), chaque point dessiné est SA PROPRE étape d'annulation :
-   * Ctrl+Z retire le dernier point, comme dans gpx.studio.
+   * G4 — dessin : chaque clic ajoute le tronçon à la fin du tracé en cours
+   * de création (undo point par point). G5 : avec l'aimant, le clic insère
+   * le chemin réel du réseau OSM entre le dernier point et le point cliqué
+   * — un clic (aimant compris) reste UNE étape d'annulation.
    */
   function handleDrawMapClick(lngLat: { lat: number; lng: number }) {
     const pts = pointsRef.current;
     if (!pts) return;
-    setHistory((h) => [...h, pts]);
-    setFuture([]);
-    setPoints([...pts, { lat: lngLat.lat, lng: lngLat.lng, ele: null, time: null }]);
+    const token = runTokenRef.current;
+    enqueueDraw(async () => {
+      if (runTokenRef.current !== token || modeRef.current !== "draw") return;
+      const cur = pointsRef.current;
+      if (!cur) return;
+      const inters =
+        cur.length > 0 ? await routeInters(cur[cur.length - 1], lngLat) : [];
+      if (runTokenRef.current !== token || modeRef.current !== "draw") return;
+      const pts2 = pointsRef.current;
+      if (!pts2) return;
+      setHistory((h) => [...h, pts2]);
+      setFuture([]);
+      const pt: EditPoint = { lat: lngLat.lat, lng: lngLat.lng, ele: null, time: null };
+      setPoints([...pts2, ...inters, pt]);
+    });
   }
 
   /** G4 — ferme la boucle du tracé dessiné sur son point de départ. */
@@ -1324,6 +1530,11 @@ export default function TraceEditor({
       const tag = (document.activeElement?.tagName ?? "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") return;
       if (e.key === "Escape") {
+        // G5 : Échap referme d'abord l'outil « Simplifier » (rien ne change).
+        if (simplifyOpen) {
+          setSimplifyOpen(false);
+          return;
+        }
         if (
           linkIdxRef.current != null ||
           insARef.current != null ||
@@ -1540,15 +1751,76 @@ export default function TraceEditor({
           </div>
           <p className="cf-tedit__hint">
             {mode === "draw"
-              ? "Chaque clic sur la carte ajoute un point à la fin du tracé (Ctrl+Z retire le dernier point). « Fermer la boucle » referme sur le départ. Pour retirer des points : clic droit + glisser pour les sélectionner, puis Supprimer. La recherche ci-dessus saute à une commune ou une adresse."
+              ? "Chaque clic ajoute un tronçon à la fin du tracé — avec l'aimant activé, le chemin suit les sentiers du réseau OSM (Ctrl+Z retire le dernier clic). « Fermer la boucle » referme sur le départ. Pour retirer des points : clic droit + glisser pour les sélectionner, puis Supprimer. La recherche ci-dessus saute à une commune ou une adresse."
               : mode === "point"
               ? "Cliquez les points un à un (un second clic les retire de la sélection). Clic droit + glisser : sélection rectangulaire, dans tous les modes. Molette : zoomer — les points sont bien séparés à fort zoom. Échap : tout désélectionner."
               : mode === "rect"
               ? "Cliquez-glissez sur la carte : tous les points dans le rectangle rejoignent la sélection. Astuce : le clic droit + glisser fait la même chose dans TOUS les modes — restez en mode Point pour déplacer la carte au glisser-gauche (Maj+clic-glisser fonctionne aussi)."
               : mode === "link"
-              ? "Prolonger ou refermer : cliquez le point de départ ou d'arrivée (extrémité du tracé) pour ancrer, puis dessinez la suite sur la carte. « Fermer la boucle » (ou clic sur l'autre extrémité) referme le tracé. Une série dessinée = une annulation (Ctrl+Z)."
-              : "Compléter un tronçon : cliquez la ligne du tracé à l'endroit à compléter (ou cliquez deux points VOISINS), puis dessinez — chaque clic insère un point dans le tronçon choisi. Pour remplacer un tronçon erroné : supprimez-le d'abord (mode Point ou Rectangle), puis insérez. Une série dessinée = une annulation."}
+              ? "Prolonger ou refermer : cliquez le point de départ ou d'arrivée (extrémité du tracé) pour ancrer, puis dessinez la suite sur la carte — avec l'aimant activé, le dessin suit les chemins du réseau OSM. « Fermer la boucle » (ou clic sur l'autre extrémité) referme le tracé. Une série dessinée = une annulation (Ctrl+Z)."
+              : "Compléter un tronçon : cliquez la ligne du tracé à l'endroit à compléter (ou cliquez deux points VOISINS), puis dessinez — chaque clic insère le tronçon dans le segment choisi (avec l'aimant activé, le chemin suit les chemins du réseau OSM). Pour remplacer un tronçon erroné : supprimez-le d'abord (mode Point ou Rectangle), puis insérez. Une série dessinée = une annulation."}
           </p>
+          <div className="cf-tedit__tools">
+            <button
+              type="button"
+              className={`cf-tedit__tool${magnetOn ? " is-active" : ""}`}
+              onClick={() => setMagnetOn((v) => !v)}
+              title="L'aimant colle les tronçons dessinés (Liaison, Insertion, création) aux chemins du réseau OSM via les moteurs publics Valhalla (piéton) puis OSRM. Jamais appliqué au tracé enregistré, jamais bloquant."
+            >
+              Aimant routier : {magnetOn ? "activé" : "désactivé"}
+            </button>
+            <button
+              type="button"
+              className={`cf-tedit__tool${simplifyOpen ? " is-active" : ""}`}
+              onClick={() => setSimplifyOpen((v) => !v)}
+              disabled={!points || points.length < 3}
+              title="Outil « Simplifier » (Douglas-Peucker manuel) : retire les points qui suivent le fil droit à la tolérance choisie, avec aperçu pointillé et annulation"
+            >
+              Simplifier…
+            </button>
+          </div>
+          {simplifyOpen ? (
+            <div className="cf-tedit__simplify">
+              <label htmlFor="cf-tedit-tol">Tolérance : {tolM} m</label>
+              <input
+                id="cf-tedit-tol"
+                type="range"
+                min={1}
+                max={50}
+                step={1}
+                value={tolM}
+                onChange={(e) => setTolM(Number(e.target.value) || 1)}
+                aria-label="Tolérance de simplification en mètres"
+              />
+              <p className="cf-tedit__note">
+                Aperçu pointillé ochre : {points?.length ?? 0} →{" "}
+                {simplifyPreview?.length ?? 0} points
+                {metrics && simplifyMetrics
+                  ? `, distance ${metrics.distanceKm.toFixed(2)} → ${simplifyMetrics.distanceKm.toFixed(2)} km`
+                  : ""}
+                . Les points conservés gardent altitude et heure.
+              </p>
+              <div className="cf-tedit__history">
+                <button
+                  type="button"
+                  className="cf-tedit__btn"
+                  onClick={applySimplify}
+                  disabled={!simplifyPreview || simplifyPreview.length < 2}
+                  title="Remplace le tracé par la version simplifiée aperçue (Ctrl+Z pour annuler)"
+                >
+                  Appliquer
+                </button>
+                <button
+                  type="button"
+                  className="cf-tedit__btn"
+                  onClick={() => setSimplifyOpen(false)}
+                  title="Refermer l'outil sans rien changer"
+                >
+                  Annuler
+                </button>
+              </div>
+            </div>
+          ) : null}
           {mode === "draw" || linkIdx != null || insA != null ? (
             <div className="cf-tedit__history">
               {mode === "draw" ? (

@@ -105,8 +105,12 @@
       page « Nouveau tracé » réutilisant l'éditeur (mode Dessin, fermeture
       de boucle), entrée directe en « Sélectionnés » (statut SELECTED,
       titre local)
-- [ ] G5 — aimant routier (Valhalla/OSRM publics) + outil « Simplifier »
-      (Douglas-Peucker manuel, D5)
+- [x] G5 — aimant routier (Valhalla/OSRM publics) + outil « Simplifier »
+      (Douglas-Peucker manuel, D5) — livrée le 30/11 au soir :
+      interface `RouterEngine` (lib/router-engine.ts, Valhalla pédestre
+      puis OSRM Match en repli, best-effort jamais bloquant, E4 respecté :
+      aimant sur les seuls tronçons dessinés), panneau Simplifier avec
+      curseur, aperçu pointillé et undo
 
 ## Production (livré le 24/11, bascule DNS en attente)
 
