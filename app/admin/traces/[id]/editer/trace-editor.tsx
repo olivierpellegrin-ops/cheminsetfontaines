@@ -152,16 +152,35 @@ export default function TraceEditor({
       const c = containerRef.current;
       const map = mapRef.current;
       const r = c ? c.getBoundingClientRect() : null;
+      const inspect = (el: Element | null | undefined) => {
+        if (!el) return "-";
+        const cs = getComputedStyle(el);
+        const b = el.getBoundingClientRect();
+        return `pos=${cs.position} t=${cs.top} r=${cs.right} b=${cs.bottom} l=${cs.left} taille=${Math.round(b.width)}x${Math.round(b.height)}`;
+      };
+      const anc: string[] = [];
+      let n: HTMLElement | null = c?.parentElement ?? null;
+      while (n && anc.length < 6) {
+        const cs = getComputedStyle(n);
+        const b = n.getBoundingClientRect();
+        anc.push(
+          `${n.tagName}.${String(n.className).split(" ")[0].slice(0, 22)} ${cs.position} h=${Math.round(b.height)}` +
+            (cs.transform !== "none" ? " TRANSFORM!" : "") +
+            (cs.filter !== "none" ? " FILTER!" : "") +
+            (cs.getPropertyValue("contain") && cs.getPropertyValue("contain") !== "none" ? " CONTAIN!" : "") +
+            (cs.willChange && cs.willChange !== "auto" ? " WILLCHANGE!" : "")
+        );
+        n = n.parentElement;
+      }
       return [
         "Diagnostic (auto-inspection, disparaît après résolution) :",
         `conteneur : ${c ? `${Math.round(r!.width)}x${Math.round(r!.height)}px` : "ABSENT"}`,
-        `dom maplibre : ${c?.querySelector(".maplibregl-map") ? "présent" : "ABSENT"}`,
-        `contrôles : ${c?.querySelector(".maplibregl-ctrl") ? "présents" : "ABSENTS"}`,
-        `instance : ${map ? "créée" : "NON CRÉÉE"}`,
-        `style : ${map ? (map.isStyleLoaded() ? "chargé" : "pas chargé") : "-"}`,
-        `canvas : ${map ? `${map.getCanvas().width}x${map.getCanvas().height}` : "-"}`,
-        `vue : ${map ? `z${map.getZoom().toFixed(1)} @ ${map.getCenter().lng.toFixed(2)},${map.getCenter().lat.toFixed(2)}` : "-"}`,
+        `instance : ${map ? "créée" : "NON CRÉÉE"} ; style : ${map ? (map.isStyleLoaded() ? "chargé" : "pas chargé") : "-"}`,
         `dernière erreur carte : ${lastMapErrorRef.current ?? "aucune"}`,
+        `calque .cf-tedit : ${inspect(c?.parentElement?.parentElement)}`,
+        `corps .cf-tedit__body : ${inspect(c?.parentElement)}`,
+        `fenêtre : ${window.innerWidth}x${window.innerHeight}`,
+        `ancêtres : ${anc.join(" | ")}`,
       ].join("\n");
     };
     setDiag(lines());
