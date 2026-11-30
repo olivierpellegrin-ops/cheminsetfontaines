@@ -38,11 +38,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm run check:logic 2>&1 | tee step-check.log
-      - run: npx prisma db push 2>&1 | tee step-db.log
-      - run: npm run db:seed 2>&1 | tee step-seed.log
-      - run: npm run typecheck 2>&1 | tee step-typecheck.log
-      - run: npm run build 2>&1 | tee step-build.log
+      - run: set -o pipefail; npm run check:logic 2>&1 | tee step-check.log
+      - run: set -o pipefail; npx prisma db push 2>&1 | tee step-db.log
+      - run: set -o pipefail; npm run db:seed 2>&1 | tee step-seed.log
+      - run: set -o pipefail; npm run typecheck 2>&1 | tee step-typecheck.log
+      - run: set -o pipefail; npm run build 2>&1 | tee step-build.log
       # En cas d'échec, publier la fin des logs dans une issue du repo
       # pour diagnostiquer sans accès authentifié aux logs Actions.
       - name: Journal d'echec vers issue

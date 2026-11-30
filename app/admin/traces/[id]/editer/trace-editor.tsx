@@ -419,7 +419,10 @@ export default function TraceEditor({
     // dessine un cadre DOM au-dessus de la carte, puis on interroge les
     // points rendus dedans (queryRenderedFeatures). Le pan est suspendu le
     // temps du tracé, réactivé au relâchement.
-    const container = containerRef.current;
+    // `el` (non-null, garanti par le garde en tête d'effet) et non
+    // `containerRef.current` : le rescope dans run() a perdu le narrowing
+    // TypeScript du garde, et le typecheck Vercel refusait le null possible.
+    const container = el;
     const positionRect = (x0: number, y0: number, x1: number, y1: number) => {
       const rect = rectBoxRef.current;
       if (!rect) return;
