@@ -645,3 +645,4 @@ Les GPX enregistrés en randonnée contiennent ~5 % de points erronés (hésitat
 
 ---
 
+*Document de travail — repo GitHub `olivierpellegrin-ops/cheminsetfontaines`, branche `main`, dossier `docs/specs.md`.*
