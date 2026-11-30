@@ -83,10 +83,15 @@ function fitBoundsToPoints(map: maplibregl.Map, points: EditPoint[]) {
   const lats = points.map((p) => p.lat);
   const padX = (Math.max(...lons) - Math.min(...lons)) * 0.25 + 0.005;
   const padY = (Math.max(...lats) - Math.min(...lats)) * 0.25 + 0.003;
-  map.fitBounds([
-    [Math.min(...lons) - padX, Math.min(...lats) - padY],
-    [Math.max(...lons) + padX, Math.max(...lats) + padY],
-  ]);
+  map.fitBounds(
+    [
+      [Math.min(...lons) - padX, Math.min(...lats) - padY],
+      [Math.max(...lons) + padX, Math.max(...lats) + padY],
+    ],
+    // Garde-fou : un conteneur à hauteur quasi nulle (CSS pas encore
+    // appliqué) ferait exploser le zoom calculé (vécu : z212, écran uni).
+    { maxZoom: 18 }
+  );
 }
 
 export default function TraceEditor({
@@ -235,16 +240,31 @@ export default function TraceEditor({
   // Carte plein écran, fond Plan OSM (style MapTiler « basic-v2 », spec §3.6 :
   // on édite sur les routes/chemins visibles, pas sur le satellite).
   useEffect(() => {
-    if (!containerRef.current || !maptilerKey) return;
-    // Recette 30/11 : une exception levée dans un useEffect n'est JAMAIS
-    // remontée par React (ni overlay dev, ni boundary) — sans ce try/catch,
-    // un constructeur qui échoue (ex. WebGL indisponible) laisse la carte
-    // blanche et muette, sans aucun bouton ni message. On rend l'échec
-    // visible AU MÊME TITRE que les erreurs de style ci-dessous.
+    const el = containerRef.current;
+    if (!el || !maptilerKey) return;
+    // CAUSE RACINE « carte blanche » (30/11, enfin identifiée) : en dev, le
+    // CSS de la page est injecté par le bundle APRÈS l'hydratation. L'effet
+    // démarrait donc avec un conteneur de hauteur quasi nulle : le fitBounds
+    // initial calculait un zoom dégénéré (~212) et la carte ne rendait plus
+    // qu'une unique tuile sur-zoomée — un écran uni passé pour un fond de
+    // carte absent (layout depuis le CSS s'appliquait trop tard, mais le
+    // zoom aberrant, lui, restait). On attend donc le VRAI layout
+    // (conteneur > 10 px dans les deux sens, polling 50 ms, repli à 5 s)
+    // avant de construire la carte. En production le CSS est un <link>
+    // bloquant : le polling passe dès la première frame.
+    // Par ailleurs une exception levée dans un useEffect n'est jamais
+    // remontée par React (ni overlay dev, ni boundary) : le try/catch la
+    // rend visible au même titre que les erreurs de style ci-dessous.
+    let cancelled = false;
+    let timer = 0;
+    let attempts = 0;
+    let cleanupRun: (() => void) | null = null;
+    const run = () => {
+    if (cancelled) return;
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
-        container: containerRef.current,
+        container: el,
         style: `https://api.maptiler.com/maps/basic-v2/style.json?key=${maptilerKey}`,
         center: [1.55, 45.1],
         zoom: 6,
@@ -458,7 +478,7 @@ export default function TraceEditor({
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
 
-    return () => {
+    cleanupRun = () => {
       container.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
@@ -469,6 +489,30 @@ export default function TraceEditor({
       endMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
+    };
+    };
+
+    const b0 = el.getBoundingClientRect();
+    if (b0.width > 10 && b0.height > 10) {
+      run();
+    } else {
+      const poll = () => {
+        if (cancelled) return;
+        attempts += 1;
+        const b = el.getBoundingClientRect();
+        if (b.width > 10 && b.height > 10 || attempts > 100) {
+          run();
+          return;
+        }
+        timer = window.setTimeout(poll, 50);
+      };
+      poll();
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      cleanupRun?.();
     };
   }, [maptilerKey]);
 
