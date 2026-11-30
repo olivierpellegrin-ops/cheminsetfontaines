@@ -277,6 +277,9 @@ export default function TraceEditor({
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
+    // La rotation au clic droit est inutile en édition 2D : le clic droit
+    // + glisser sert à la sélection rectangulaire dans tous les modes.
+    map.dragRotate.disable();
     // Ceinture et bretelles : si le conteneur change de taille APRÈS la
     // création (fenêtre redimensionnée, ou feuille de style dev qui
     // s'applique ou repart en retard), le canvas se réaligne tout seul.
@@ -536,8 +539,14 @@ export default function TraceEditor({
       rect.style.height = `${Math.abs(y1 - y0)}px`;
     };
     const onMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
-      if (!rectActiveRef.current && !e.shiftKey) return;
+      // Clic DROIT maintenu + glisser : sélection rectangulaire dans TOUS
+      // les modes (demande du 30/11 au soir — éliminer un faisceau de
+      // points GPS en masse sans basculer de mode). Le clic droit ne panne
+      // pas la carte : aucun conflit avec le pan ni les saisies
+      // Liaison/Insertion. dragRotate est désactivé à l'init.
+      const rightRect = e.button === 2;
+      if (e.button !== 0 && !rightRect) return;
+      if (!rightRect && !rectActiveRef.current && !e.shiftKey) return;
       e.preventDefault();
       drawingRef.current = true;
       drawStartRef.current = { x: e.clientX, y: e.clientY };
@@ -589,12 +598,19 @@ export default function TraceEditor({
     container.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
+    // Le clic droit sert à la sélection rectangulaire : pas de menu
+    // contextuel du navigateur sur la carte.
+    const onContextMenu = (e: Event) => {
+      e.preventDefault();
+    };
+    container.addEventListener("contextmenu", onContextMenu);
 
     cleanupRun = () => {
       ro.disconnect();
       container.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
+      container.removeEventListener("contextmenu", onContextMenu);
       loadedRef.current = false;
       startMarkerRef.current?.remove();
       startMarkerRef.current = null;
@@ -1252,9 +1268,9 @@ export default function TraceEditor({
           </div>
           <p className="cf-tedit__hint">
             {mode === "point"
-              ? "Cliquez les points un à un (un second clic les retire de la sélection). Molette : zoomer — les points sont bien séparés à fort zoom. Échap : tout désélectionner."
+              ? "Cliquez les points un à un (un second clic les retire de la sélection). Clic droit + glisser : sélection rectangulaire, dans tous les modes. Molette : zoomer — les points sont bien séparés à fort zoom. Échap : tout désélectionner."
               : mode === "rect"
-              ? "Cliquez-glissez sur la carte : tous les points dans le rectangle rejoignent la sélection. Pour déplacer la carte, repassez en mode Point (Maj+clic-glisser fonctionne dans les deux modes)."
+              ? "Cliquez-glissez sur la carte : tous les points dans le rectangle rejoignent la sélection. Astuce : le clic droit + glisser fait la même chose dans TOUS les modes — restez en mode Point pour déplacer la carte au glisser-gauche (Maj+clic-glisser fonctionne aussi)."
               : mode === "link"
               ? "Prolonger ou refermer : cliquez le point de départ ou d'arrivée (extrémité du tracé) pour ancrer, puis dessinez la suite sur la carte. « Fermer la boucle » (ou clic sur l'autre extrémité) referme le tracé. Une série dessinée = une annulation (Ctrl+Z)."
               : "Compléter un tronçon : cliquez la ligne du tracé à l'endroit à compléter (ou cliquez deux points VOISINS), puis dessinez — chaque clic insère un point dans le tronçon choisi. Pour remplacer un tronçon erroné : supprimez-le d'abord (mode Point ou Rectangle), puis insérez. Une série dessinée = une annulation."}

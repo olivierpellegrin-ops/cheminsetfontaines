@@ -88,7 +88,9 @@
 - [x] G1 — page plein écran `/admin/traces/[id]/editer`, sélection de points
       (clic + rectangle), suppression avec reconnexion automatique du tracé,
       undo/redo, « Recadrer sur le tracé », métriques recalculées,
-      téléchargement du GPX corrigé, bouton « Modifier » des listes 2-3 branché
+      téléchargement du GPX corrigé, bouton « Modifier » des listes 2-3 branché ;
+      **clic droit + glisser** = sélection rectangulaire dans TOUS les modes
+      (ajout du 30/11 au soir, pour éliminer les faisceaux GPS en masse)
 - [x] G2 — liaison de 2 points (fermer la boucle) + insertion de points
       entre voisins : modes Liaison (ancrage sur une extrémité, dessin à la
       carte, fermeture de boucle dupliquant le point de départ) et Insertion
