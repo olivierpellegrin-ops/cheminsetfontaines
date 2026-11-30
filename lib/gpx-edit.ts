@@ -128,6 +128,116 @@ function xmlEscape(s: string): string {
 }
 
 /**
+ * G5 (D5) — distance perpendiculaire d'un point à un segment, EN MÈTRES
+ * (projection locale plate : latitude de référence au milieu du segment).
+ */
+function perpDistanceM(
+  p: { lat: number; lng: number },
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number }
+): number {
+  const mPerDegLat = 111_320;
+  const lat0 = ((a.lat + b.lat) / 2) * (Math.PI / 180);
+  const mPerDegLng = 111_320 * Math.cos(lat0);
+  const ax = a.lng * mPerDegLng;
+  const ay = a.lat * mPerDegLat;
+  const bx = b.lng * mPerDegLng;
+  const by = b.lat * mPerDegLat;
+  const px = p.lng * mPerDegLng;
+  const py = p.lat * mPerDegLat;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(px - ax, py - ay);
+  let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/**
+ * G5 (D5) — Douglas-Peucker MAISON (~30 lignes, jamais de dépendance) :
+ * garde les points qui s'écartent du fil droit de plus de `tolM` mètres.
+ * MANUEL uniquement (curseur + aperçu + undo dans l'éditeur, jamais
+ * automatique). Les points conservés gardent leurs <ele>/<time> tels quels
+ * (c'est une suppression de points, pas un reformatage — spec §4.3).
+ *
+ * Boucle (premier point ≈ dernier) : la corde [premier, dernier] est
+ * dégénérée, on scinde à la demi-boucle (point le plus éloigné du départ)
+ * et on simplifie chaque moitié indépendamment.
+ */
+export function simplifyPoints(points: EditPoint[], tolM: number): EditPoint[] {
+  if (points.length < 3 || tolM <= 0) return points.slice();
+  const first = points[0];
+  const last = points[points.length - 1];
+  const isLoop =
+    Math.abs(first.lat - last.lat) <= 1e-6 &&
+    Math.abs(first.lng - last.lng) <= 1e-6;
+
+  /** Douglas-Peucker de la plage [i, j] (bornes toujours conservées). */
+  const dpRange = (i: number, j: number): EditPoint[] => {
+    const keep = new Map<number, boolean>();
+    keep.set(i, true);
+    keep.set(j, true);
+    const stack: [number, number][] = [[i, j]];
+    while (stack.length > 0) {
+      const [lo, hi] = stack.pop() as [number, number];
+      if (hi - lo < 2) continue;
+      let maxD = -1;
+      let idx = -1;
+      for (let k = lo + 1; k < hi; k++) {
+        const d = perpDistanceM(points[k], points[lo], points[hi]);
+        if (d > maxD) {
+          maxD = d;
+          idx = k;
+        }
+      }
+      if (maxD > tolM) {
+        keep.set(idx, true);
+        stack.push([lo, idx], [idx, hi]);
+      }
+    }
+    const out: EditPoint[] = [];
+    for (let k = i; k <= j; k++) if (keep.get(k)) out.push(points[k]);
+    return out;
+  };
+
+  if (!isLoop) return dpRange(0, points.length - 1);
+
+  // Boucle : scinder au point le plus éloigné du départ (projection locale
+  // plate, même approximation que perpDistanceM).
+  const mPerDegLat = 111_320;
+  const lat0 = first.lat * (Math.PI / 180);
+  const mPerDegLng = 111_320 * Math.cos(lat0);
+  let far = 1;
+  let farD = -1;
+  for (let k = 1; k < points.length - 1; k++) {
+    const d = Math.hypot(
+      (points[k].lng - first.lng) * mPerDegLng,
+      (points[k].lat - first.lat) * mPerDegLat
+    );
+    if (d > farD) {
+      farD = d;
+      far = k;
+    }
+  }
+  const firstHalf = dpRange(0, far);
+  const secondHalf = dpRange(far, points.length - 1).slice(1);
+  const merged = [...firstHalf, ...secondHalf];
+  // Boucle fermée : garder la fermeture (dernier ≈ premier) même si Douglas-
+  // Peucker à plat sur chaque moitié la conserve — sinon la refermer.
+  const f = merged[0];
+  const l = merged[merged.length - 1];
+  if (
+    merged.length >= 2 &&
+    (Math.abs(f.lat - l.lat) > 1e-6 || Math.abs(f.lng - l.lng) > 1e-6)
+  ) {
+    merged.push({ lat: f.lat, lng: f.lng, ele: f.ele, time: f.time });
+  }
+  return merged;
+}
+
+/**
  * Sérialise les points en GPX 1.1 (même gabarit que lib/strava-gpx.ts :
  * une seule trace titrée, un seul segment — le tracé édité est continu par
  * construction, spec E1). <ele> à 1 décimale, <time> recopiée telle quelle.
