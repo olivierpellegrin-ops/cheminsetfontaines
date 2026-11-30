@@ -22,10 +22,12 @@ import {
  * reliant les points ordonnés restants, la reconnexion est donc garantie par
  * construction, aucune interruption possible.
  *
- * Correction « carte blanche » (30/11) : en dev le CSS de la page est injecté
- * après l'hydratation — la carte attend donc le layout réel du conteneur
- * (polling > 10 px) avant de se construire, sinon le cadrage initial
- * dégénérait (zoom ~212) et le rendu était une unique tuile sur-zoomée.
+ * Robustesse « carte blanche » (30/11) : la carte n'est construite qu'une
+ * fois le conteneur réellement dimensionné (polling > 10 px) — cadrer sur
+ * un conteneur écrasé produit un zoom dégénéré, donc un écran uni. Le
+ * layout vital du conteneur est de plus en style inline (une règle CSS
+ * peut disparaître en cours de session en dev) et un ResizeObserver
+ * réaligne le canvas à tout changement de taille.
  *
  * Sélection : clic point à point (mode Point) ou rectangle dessiné à la
  * souris (mode Rectangle, ou Maj+clic-glisser) — indispensable pour les
@@ -123,9 +125,7 @@ export default function TraceEditor({
   const rectActiveRef = useRef(false);
   const drawingRef = useRef(false);
   const errorShownRef = useRef(false);
-  const lastMapErrorRef = useRef<string | null>(null);
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
-  const pollAttemptsRef = useRef(0);
 
   const [points, setPoints] = useState<EditPoint[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -135,7 +135,6 @@ export default function TraceEditor({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
-  const [diag, setDiag] = useState<string | null>(null);
 
   const metrics = useMemo(
     () => (points ? computeEditMetrics(points) : null),
@@ -152,91 +151,6 @@ export default function TraceEditor({
   useEffect(() => {
     pointsRef.current = points;
   }, [points]);
-
-  // DIAGNOSTIC temporaire (incident « carte blanche », à retirer après cause
-  // trouvée) : le composant s'auto-inspecte et affiche son état réel dans le
-  // panneau — dimensions du conteneur, présence du DOM MapLibre, instance,
-  // style, canvas, et dernière erreur carte même si elle ne matche pas le
-  // filtre du bandeau. Rien à ouvrir côté utilisateur : tout s'affiche ici.
-  useEffect(() => {
-    const lines = () => {
-      const c = containerRef.current;
-      const map = mapRef.current;
-      const r = c ? c.getBoundingClientRect() : null;
-      const inspect = (el: Element | null | undefined) => {
-        if (!el) return "-";
-        const cs = getComputedStyle(el);
-        const b = el.getBoundingClientRect();
-        return `pos=${cs.position} t=${cs.top} r=${cs.right} b=${cs.bottom} l=${cs.left} taille=${Math.round(b.width)}x${Math.round(b.height)}`;
-      };
-      const anc: string[] = [];
-      let n: HTMLElement | null = c?.parentElement ?? null;
-      while (n && anc.length < 6) {
-        const cs = getComputedStyle(n);
-        const b = n.getBoundingClientRect();
-        anc.push(
-          `${n.tagName}.${String(n.className).split(" ")[0].slice(0, 22)} ${cs.position} h=${Math.round(b.height)}` +
-            (cs.transform !== "none" ? " TRANSFORM!" : "") +
-            (cs.filter !== "none" ? " FILTER!" : "") +
-            (cs.getPropertyValue("contain") && cs.getPropertyValue("contain") !== "none" ? " CONTAIN!" : "") +
-            (cs.willChange && cs.willChange !== "auto" ? " WILLCHANGE!" : "")
-        );
-        n = n.parentElement;
-      }
-      const contStyle = c
-        ? `pos=${getComputedStyle(c).position} display=${getComputedStyle(c).display} inline=${
-            c.style.cssText || "aucun"
-          }`
-        : "-";
-      // Combien de règles .cf-tedit__map sont réellement vivantes dans le
-      // navigateur ? (incident du 30/11 : la règle avait DISPARU en cours
-      // de session — conteneur retombé à 0px — alors que le CSS servi et
-      // le reste des règles restaient corrects.)
-      let mapRules = -1;
-      try {
-        mapRules = 0;
-        for (let i = 0; i < document.styleSheets.length; i++) {
-          const sheet = document.styleSheets[i] as CSSStyleSheet;
-          if (!sheet) continue;
-          let rules: CSSRuleList | null = null;
-          try {
-            rules = sheet.cssRules;
-          } catch {
-            continue;
-          }
-          if (!rules) continue;
-          for (let j = 0; j < rules.length; j++) {
-            const rule = rules.item(j);
-            if (!rule) continue;
-            const sel = (rule as CSSStyleRule).selectorText ?? "";
-            if (sel.includes("cf-tedit__map")) mapRules += 1;
-          }
-        }
-      } catch {
-        mapRules = -1;
-      }
-      return [
-        "Diagnostic (auto-inspection, disparaît après résolution) :",
-        `conteneur : ${c ? `${Math.round(r!.width)}x${Math.round(r!.height)}px` : "ABSENT"}`,
-        `conteneur (styles) : ${contStyle}`,
-        `règles .cf-tedit__map vivantes : ${mapRules}`,
-        `poll : ${pollAttemptsRef.current} essai(s)`,
-        `instance : ${map ? "créée" : "NON CRÉÉE"} ; style : ${map ? (map.isStyleLoaded() ? "chargé" : "pas chargé") : "-"}`,
-        `dernière erreur carte : ${lastMapErrorRef.current ?? "aucune"}`,
-        `calque .cf-tedit : ${inspect(c?.parentElement?.parentElement)}`,
-        `corps .cf-tedit__body : ${inspect(c?.parentElement)}`,
-        `fenêtre : ${window.innerWidth}x${window.innerHeight}`,
-        `ancêtres : ${anc.join(" | ")}`,
-      ].join("\n");
-    };
-    setDiag(lines());
-    const iv = window.setInterval(() => setDiag(lines()), 1200);
-    const stop = window.setTimeout(() => window.clearInterval(iv), 20000);
-    return () => {
-      window.clearInterval(iv);
-      window.clearTimeout(stop);
-    };
-  }, []);
 
   // Lecture du GPX via la route admin existante (même canal que l'aperçu [Voir]).
   useEffect(() => {
@@ -283,19 +197,14 @@ export default function TraceEditor({
   useEffect(() => {
     const el = containerRef.current;
     if (!el || !maptilerKey) return;
-    // CAUSE RACINE « carte blanche » (30/11, enfin identifiée) : en dev, le
-    // CSS de la page est injecté par le bundle APRÈS l'hydratation. L'effet
-    // démarrait donc avec un conteneur de hauteur quasi nulle : le fitBounds
-    // initial calculait un zoom dégénéré (~212) et la carte ne rendait plus
-    // qu'une unique tuile sur-zoomée — un écran uni passé pour un fond de
-    // carte absent (layout depuis le CSS s'appliquait trop tard, mais le
-    // zoom aberrant, lui, restait). On attend donc le VRAI layout
-    // (conteneur > 10 px dans les deux sens, polling 50 ms, repli à 5 s)
-    // avant de construire la carte. En production le CSS est un <link>
-    // bloquant : le polling passe dès la première frame.
-    // Par ailleurs une exception levée dans un useEffect n'est jamais
-    // remontée par React (ni overlay dev, ni boundary) : le try/catch la
-    // rend visible au même titre que les erreurs de style ci-dessous.
+    // Ne construire/cadrer la carte QUE sur un conteneur dimensionné : en
+    // dev le CSS de la page est injecté par le bundle après l'hydratation,
+    // et un conteneur écrasé rend le fitBounds initial dégénéré (zoom
+    // aberrant = une unique tuile sur-zoomée). Polling 50 ms, repli à 5 s ;
+    // en production le CSS est un <link> bloquant, le poll passe à la 1re
+    // frame. Par ailleurs une exception levée dans un useEffect n'est
+    // jamais remontée par React (ni overlay dev, ni boundary) : le
+    // try/catch la rend visible au même titre que les erreurs de style.
     let cancelled = false;
     let timer = 0;
     let attempts = 0;
@@ -348,7 +257,6 @@ export default function TraceEditor({
       // Toujours en console : le bandeau ne montre que la 1re erreur fatale,
       // la console garde la trace complète pour le diagnostic.
       console.error("[éditeur tracé] erreur carte :", msg);
-      lastMapErrorRef.current = msg;
       if (errorShownRef.current) return;
       if (/style|key|401|403|unauthor|forbidden|fetch|network|json/i.test(msg)) {
         errorShownRef.current = true;
@@ -561,7 +469,6 @@ export default function TraceEditor({
       const poll = () => {
         if (cancelled) return;
         attempts += 1;
-        pollAttemptsRef.current = attempts;
         const b = el.getBoundingClientRect();
         if (b.width > 10 && b.height > 10 || attempts > 100) {
           run();
@@ -759,12 +666,10 @@ export default function TraceEditor({
       </header>
 
       <div className="cf-tedit__body">
-        {/* Layout INLINE, volontairement pas seulement dans trace-editor.css :
-            le 30/11 en dev, la règle .cf-tedit__map a disparu du navigateur
-            en cours de session (race de feuille de style HMR) alors que le
-            reste du CSS restait appliqué — conteneur retombé à 0px de haut,
-            carte et contrôles zoom clippés, écran blanc. Un style inline ne
-            peut pas disparaître. */}
+        {/* Layout volontairement INLINE et pas seulement en CSS : une règle
+            de feuille de style peut disparaître en cours de session en dev
+            (race HMR vue le 30/11 : conteneur retombé à 0px, écran blanc).
+            Un style inline ne peut pas disparaître. */}
         <div
           ref={containerRef}
           className="cf-tedit__map"
@@ -860,7 +765,6 @@ export default function TraceEditor({
             <p className="cf-tedit__status">{status}</p>
           ) : null}
           {!points && !error ? <p className="cf-tedit__status">Lecture du GPX…</p> : null}
-          {diag ? <pre className="cf-tedit__note">{diag}</pre> : null}
           <p className="cf-tedit__note">
             Reconnexion automatique : le tracé est la ligne reliant les points restants,
             aucune interruption possible. L&apos;enregistrement en base arrive avec la
