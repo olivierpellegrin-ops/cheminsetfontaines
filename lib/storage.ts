@@ -74,6 +74,11 @@ export async function putAsset(
       const r = await put(blobPathnameOf(kind, filename), buf, {
         access: "public",
         addRandomSuffix: false,
+        // Un réessai après un échec partiel (ex. capture refusée) doit
+        // pouvoir réécrire le même chemin déterministe, de même qu'un
+        // remplacement de photo sur un slug existant (vécu 30/11 :
+        // « This blob already exists » sur gpx/telethon-2026-saxo.gpx).
+        allowOverwrite: true,
         contentType,
       });
       return r.url;
