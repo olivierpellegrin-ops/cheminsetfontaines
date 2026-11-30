@@ -83,6 +83,20 @@
 - [ ] Écran « Import Strava » + journal des imports ; suivi incrémental
       API OAuth (app Strava à créer — Q12/Q14 descopés v1)
 
+## v0.5 — Éditeur de tracés GPX (§13 des specs, 30/11/2026)
+
+- [x] G1 — page plein écran `/admin/traces/[id]/editer`, sélection de points
+      (clic + rectangle), suppression avec reconnexion automatique du tracé,
+      undo/redo, « Recadrer sur le tracé », métriques recalculées,
+      téléchargement du GPX corrigé, bouton « Modifier » des listes 2-3 branché
+- [ ] G2 — liaison de 2 points (fermer la boucle) + insertion de points
+- [ ] G3 — sauvegarde en base (`gpxOriginalContent`/`gpxEditedAt`),
+      restaurer l'original, édition des GPX d'itinéraires (pipeline upload)
+- [ ] G4 — création from scratch (recherche commune/adresse MapTiler,
+      fond Plan OSM, dessin point à point)
+- [ ] G5 — aimant routier (Valhalla/OSRM publics) + outil « Simplifier »
+      (Douglas-Peucker manuel, D5)
+
 ## Production (livré le 24/11, bascule DNS en attente)
 
 - [x] Vercel (Hobby) + Neon eu-central-1 (Frankfurt) ; domaine et messagerie
