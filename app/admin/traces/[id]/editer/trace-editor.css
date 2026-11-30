@@ -128,9 +128,10 @@
   border: 1px solid #d2dccb;
   border-radius: 6px;
   padding: 7px 0;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
   color: #43534a;
+  white-space: nowrap;
 }
 .cf-tedit__mode.is-active {
   background: #163c32;
@@ -190,4 +191,15 @@
   font-size: 11px;
   color: #6a7a70;
   line-height: 1.45;
+}
+/* Point de fusion (tracé bouclé, départ = arrivée) : balise moitié
+   verte / moitié rouge à la manière de VisoRando, à la place des deux
+   épingles départ/arrivée qui s'empileraient au même endroit. */
+.cf-tedit__fusion {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #1c6b3a 0 50%, #a3252c 50% 100%);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(20, 20, 20, 0.45);
 }
