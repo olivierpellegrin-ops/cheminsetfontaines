@@ -10,6 +10,10 @@ import {
   pointsToGpx,
   type EditPoint,
 } from "@/lib/gpx-edit";
+import {
+  restoreTraceOriginal,
+  saveTraceEdit,
+} from "@/app/actions/admin-traces";
 
 /**
  * Éditeur de tracés GPX — brique G1 (spec « cf-spec-editeur-gpx », 30/11/2026).
@@ -121,10 +125,16 @@ export default function TraceEditor({
   traceId,
   title,
   maptilerKey,
+  hasOriginal,
+  editedAt,
 }: {
   traceId: string;
   title: string;
   maptilerKey: string;
+  /** G3 : un original est archivé → bouton « Restaurer l'original ». */
+  hasOriginal: boolean;
+  /** G3 : date de la dernière sauvegarde (null si jamais édité). */
+  editedAt: Date | null;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rectBoxRef = useRef<HTMLDivElement | null>(null);
@@ -163,6 +173,8 @@ export default function TraceEditor({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  // G3 : enregistrement en base / restauration en cours.
+  const [saving, setSaving] = useState(false);
   const [linkIdx, setLinkIdx] = useState<number | null>(null);
   const [insA, setInsA] = useState<number | null>(null);
   const [insB, setInsB] = useState<number | null>(null);
@@ -1025,7 +1037,7 @@ export default function TraceEditor({
     if (map && pts && pts.length > 0) fitBoundsToPoints(map, pts);
   }
 
-  /** Sortie G1 : le GPX corrigé en téléchargement (l'enregistrement en base arrive en G3). */
+  /** Sortie G1 : le GPX corrigé en téléchargement local (l'archive en base passe par « Enregistrer », G3). */
   function download() {
     const pts = pointsRef.current;
     if (!pts) return;
@@ -1041,6 +1053,65 @@ export default function TraceEditor({
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus("GPX corrigé téléchargé.");
+  }
+
+  /**
+   * G3 — enregistre le GPX édité en base (server action). À la première
+   * sauvegarde, l'original part en archive côté serveur ; la référence
+   * « baseline » du dirty passe sur l'état enregistré.
+   */
+  async function save() {
+    const pts = pointsRef.current;
+    if (!pts || !dirty || saving) return;
+    setSaving(true);
+    try {
+      const gpx = pointsToGpx(pts, title);
+      const res = await saveTraceEdit(traceId, gpx);
+      if (!res.ok) {
+        setStatus(res.error ?? "Échec de l'enregistrement.");
+        return;
+      }
+      baselineRef.current = pts;
+      setStatus(
+        hasOriginal
+          ? "GPX enregistré en base."
+          : "GPX enregistré en base. L'original est archivé : « Restaurer l'original » le remet si besoin."
+      );
+    } catch (e) {
+      setStatus(
+        `Échec de l'enregistrement : ${e instanceof Error ? e.message : String(e)}.`
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /**
+   * G3 — remet l'original archivé comme version courante (server action),
+   * avec confirmation : les modifications non enregistrées seraient perdues.
+   * La page se recharge pour relire le GPX d'origine.
+   */
+  async function restoreOriginal() {
+    if (saving) return;
+    const msg = dirty
+      ? "Restaurer le GPX d'origine ? Vos modifications NON enregistrées seront perdues : la version courante sera remplacée par l'original."
+      : "Restaurer le GPX d'origine ? La version courante sera remplacée par l'original.";
+    if (!window.confirm(msg)) return;
+    setSaving(true);
+    try {
+      const res = await restoreTraceOriginal(traceId);
+      if (!res.ok) {
+        setStatus(res.error ?? "Échec de la restauration.");
+        return;
+      }
+      window.location.reload();
+    } catch (e) {
+      setStatus(
+        `Échec de la restauration : ${e instanceof Error ? e.message : String(e)}.`
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   // Raccourcis clavier : Échap, Suppr, Ctrl+Z / Ctrl+Y (Ctrl+Maj+Z).
@@ -1094,7 +1165,11 @@ export default function TraceEditor({
               modifications non enregistrées
             </span>
           ) : (
-            <span className="cf-tedit__badge">édition</span>
+            <span className="cf-tedit__badge">
+              {editedAt
+                ? `modifié le ${new Date(editedAt).toISOString().slice(0, 16).replace("T", " ")} (UTC)`
+                : "édition"}
+            </span>
           )}
         </div>
         <button
@@ -1106,6 +1181,26 @@ export default function TraceEditor({
         >
           Télécharger le GPX corrigé
         </button>
+        <button
+          type="button"
+          className="cf-tedit__btn"
+          onClick={save}
+          disabled={!points || !dirty || saving}
+          title="Enregistre le GPX corrigé en base ; l'original est archivé à la première sauvegarde"
+        >
+          {saving ? "Enregistrement…" : "Enregistrer"}
+        </button>
+        {hasOriginal ? (
+          <button
+            type="button"
+            className="cf-tedit__btn"
+            onClick={restoreOriginal}
+            disabled={!points || saving}
+            title="Remet le GPX d'origine archivé comme version courante (l'archive est conservée)"
+          >
+            Restaurer l'original
+          </button>
+        ) : null}
       </header>
 
       <div className="cf-tedit__body">
