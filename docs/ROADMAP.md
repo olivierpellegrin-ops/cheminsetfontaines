@@ -64,7 +64,19 @@
       « Internaliser » reste disponible sur ces numéros pour ré-injecter les
       blocs (mauvais modèle, retouche complète) ;
 
-      [ ] N4 envoi de masse + reprise par lots + DNS SPF/DKIM/DMARC ;
+      [x] N4 envoi de masse + reprise par lots (30/11) : action
+      `sendNewsletterToSubscribers` gardée par le statut « prêt » ET un
+      test d'envoi ÉMIS sur la version courante des blocs (empreinte
+      FNV-1a) ; rendu unique du numéro, lien de désinscription individuel
+      par remplacement de jeton, en-têtes `List-Unsubscribe`/`One-Click`,
+      envoi par lots de 10 avec budget temps (~45 s) et REPRISE : les
+      lignes outbox sent/skipped marquent les destinataires déjà traités,
+      le panneau client relance automatiquement tant qu'il reste des
+      destinataires (pas de cron en Hobby, `maxDuration` ramené au
+      plafond du plan) ; finalisation `valide_envoyee` + `sentAt` +
+      `recipientCount`, archive publique automatique ; suppression
+      interdite dès que l'envoi a commencé ; DNS SPF/DKIM/DMARC Gandi =
+      opération bureau (docs/DEPLOIEMENT.md §4, cible mail-tester ≥ 8/10) ;
       [ ] N5 réseaux sociaux assistés
 - [x] ~~Import abonnés Mailchimp~~ (25/11 : 39 `subscribed` importés sans
       re-opt-in — D4 —, 5 `cleaned` exclues ; libellés FR de l'export couverts)

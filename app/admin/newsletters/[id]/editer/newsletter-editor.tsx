@@ -15,6 +15,7 @@ import {
 } from "@/lib/newsletters";
 import NewsletterCanvas from "./newsletter-canvas";
 import BlocFields from "./bloc-fields";
+import SendPanel from "./send-panel";
 
 /**
  * Concepteur du numéro courant (brique N3, spec §6.2/§6.3) : l'en-tête
@@ -59,6 +60,8 @@ export default function NewsletterEditor({
   siteUrl,
   testedAtIso,
   testUpToDate,
+  smtpConfigured,
+  subscriberCount,
 }: {
   id: string;
   initialTitle: string;
@@ -71,6 +74,8 @@ export default function NewsletterEditor({
   siteUrl: string;
   testedAtIso: string | null;
   testUpToDate: boolean;
+  smtpConfigured: boolean;
+  subscriberCount: number;
 }) {
   const [blocks, setBlocks] = useState<NlBlock[]>(initialBlocks);
   const [saveState, onSave, saving] = useActionState(saveNewsletter, null);
@@ -374,11 +379,20 @@ export default function NewsletterEditor({
                 Marquer comme prêt
               </button>
               <p className="cf-nl__hint">
-                Relecture terminée : prêt pour la validation. L&apos;envoi
-                réel aux souscripteurs arrive avec la brique N4.
+                Relecture terminée : le bouton d&apos;envoi réel
+                (ci-dessous) se déverrouille.
               </p>
             </form>
           )}
+
+          <h2>Envoi réel (N4)</h2>
+          <SendPanel
+            id={id}
+            status={initialStatus}
+            testUpToDate={testUpToDate}
+            smtpConfigured={smtpConfigured}
+            subscriberCount={subscriberCount}
+          />
 
           <p className="cf-nl__hint">
             <a

@@ -76,14 +76,47 @@ Aucun secret dans le repo, le chat, ni les issues — règle absolue du chantier
 
 ## 4. Délivrabilité des e-mails (avant le premier envoi réel, brique N4)
 
-Dans la zone DNS Gandi, SANS toucher aux MX ni à l'existant de la mailbox :
+### 4.1 Variables SMTP sur Vercel (obligatoires, sinon tous les e-mails du site passent silencieusement en « skipped »)
 
-1. SPF unique incluant le service d'envoi Gandi (fiche de la mailbox) ;
-2. DKIM si proposé par Gandi (clé publiée en TXT) ;
-3. DMARC `p=none` avec `rua=mailto:contact@cheminsetfontaines.fr` ;
-4. Test http://mail-tester.com : cible ≥ 8/10 avant la première newsletter.
+Dans Vercel > projet cheminsetfontaines > Settings > Environment Variables
+(Production + Preview), avec les identifiants de la mailbox
+`contact@cheminsetfontaines.fr` (fiche Gandi de la mailbox) :
 
-Vérifier ensuite la réception chez Orange, Free, Gmail et Outlook.
+| Variable | Valeur |
+| --- | --- |
+| `SMTP_HOST` | `mail.gandi.net` |
+| `SMTP_PORT` | `587` (STARTTLS) ou `465` (SSL) |
+| `SMTP_USER` | `contact@cheminsetfontaines.fr` (adresse complète) |
+| `SMTP_PASS` | mot de passe de la mailbox |
+| `MAIL_FROM` | `contact@cheminsetfontaines.fr` |
+
+Puis **Redeploy** (les variables sont lues au démarrage de la fonction).
+
+### 4.2 DNS de la zone cheminsetfontaines.fr (Gandi, LiveDNS)
+
+SANS toucher aux MX ni à la bascule web (§5, qui reste à la toute fin) :
+
+1. **SPF** (un SEUL enregistrement TXT sur `@`) :
+   `v=spf1 include:_mailcust.gandi.net ~all`
+   (service d'envoi = serveurs Gandimail ; si un enregistrement SPF
+   existe déjà, fusionner au lieu d'en ajouter un deuxième) ;
+2. **DKIM** : Nom de domaine > Boites et redirections Mails >
+   Paramètres et sécurité > interrupteur « Signature DKIM » (Gandi publie
+   lui-même la clé). En manuel, les CNAME :
+   `gm1._domainkey`/`gm2._domainkey`/`gm3._domainkey` →
+   `gm1/gm2/gm3.gandimail.net.` ;
+3. **DMARC** : TXT sur `_dmarc` :
+   `v=DMARC1; p=none; rua=mailto:contact@cheminsetfontaines.fr`
+   (surveillance d'abord ; monter en `quarantine` puis `reject` après
+   quelques semaines de rapports propres) ;
+4. **Validation** : http://mail-tester.com — depuis l'éditeur d'un numéro,
+   « Envoyer le test » vers l'adresse temporaire générée ; cible
+   **≥ 8/10** avant la première newsletter réelle (SPF + DKIM + DMARC
+   alignés suffisent ; le test vérifie aussi les en-têtes
+   List-Unsubscribe posés par la brique N4).
+
+Vérifier ensuite la réception chez Orange, Free, Gmail et Outlook
+(penser au dossier Promotions de Gmail et au moins bon marketing).
 
 ## 5. Bascule DNS Gandi (à la TOUTE FIN, acté le 24/11)
 
