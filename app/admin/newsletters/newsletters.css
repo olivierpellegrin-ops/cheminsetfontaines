@@ -36,6 +36,18 @@
   display: inline;
 }
 
+/* Internalisation d'un ancien numéro Mailchimp (30/11) : menu du modèle
+   de blocs (août / septembre 2026) à côté du bouton « Internaliser ». */
+.cf-admin__newsletters .cf-nl__internalize-select {
+  margin-right: 4px;
+  padding: 4px 6px;
+  border: 1px solid #c9cec7;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 12px;
+  color: inherit;
+}
+
 .cf-admin__newsletters .cf-admin__row-edit,
 .cf-admin__newsletters .cf-admin__row-toggle,
 .cf-admin__newsletters .cf-admin__row-delete {

@@ -133,7 +133,11 @@ export default async function AdminNewslettersPage() {
                       <Link href={`/admin/newsletters/${nl.id}/editer`} className="cf-admin__row-edit">
                         Éditer
                       </Link>
-                      <NewsletterRowActions newsletterId={nl.id} sent={sent} />
+                      <NewsletterRowActions
+                        newsletterId={nl.id}
+                        sent={sent}
+                        externalUrl={nl.externalUrl}
+                      />
                     </div>
                   </td>
                 </tr>

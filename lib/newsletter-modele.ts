@@ -131,3 +131,117 @@ export function modeleStandardBlocks(): NlBlock[] {
     { type: "adhesion" },
   ];
 }
+
+/**
+ * Brique « internalisation des archives Mailchimp » (30/11) : la
+ * newsletter d'AOÛT 2026 (« CeF - newsletters #1 - 08.26 ») reconstruite
+ * en blocs depuis le HTML de l'export Mailchimp fourni par Olivier
+ * (extraction bloc par bloc : édito, 6 cartes de fêtes de village, texte
+ * du bureau — identique au modèle —, invitation à adhérer). Mêmes
+ * conventions que le modèle standard : slugs du nouveau site (les liens
+ * Mailchimp pointaient vers les slugs Framer accentués), vignettes
+ * servies par le site (public/images/routes), zéro dépendance au CDN de
+ * l'ancien compte Mailchimp.
+ */
+export const MODELE_AOUT_EDITEO =
+  "L’association Chemins et Fontaines parcourt toute la Xaintrie pour participer " +
+  "aux nombreuses randonnées, organisées par les comités des fêtes ou les " +
+  "associations sportives.\n\n" +
+  "Vous trouverez ci-dessous les 6 derniers parcours enregistrés sur notre site :";
+
+/**
+ * Le numéro d'août 2026, bloc par bloc (ordre fidèle au HTML : édito,
+ * 3 itinéraires, texte du bureau, 3 itinéraires, adhésion — le rendu
+ * insère le QR après l'édito et groupe les routes en bandes de 3).
+ */
+export function modeleAout2026Blocks(): NlBlock[] {
+  const routes: NlBlock[] = [
+    {
+      type: "route",
+      title: "Itinéraire",
+      card: {
+        slug: "fete-du-village-2026-goulles",
+        title: "Fête du village 2026",
+        townshipLabel: "Goulles",
+        imageUrl: SITE + "/images/routes/fete-du-village-2026-goulles-main.png",
+        imageAlt: null,
+        excerpt: "",
+        url: SITE + "/fr/routes/fete-du-village-2026-goulles",
+      },
+    },
+    {
+      type: "route",
+      title: "Itinéraire",
+      card: {
+        slug: "itinereve-2026",
+        title: "Itinérêve 2026",
+        townshipLabel: "Gros-Chastang",
+        imageUrl: SITE + "/images/routes/itinereve-2026-main.png",
+        imageAlt: null,
+        excerpt: "",
+        url: SITE + "/fr/routes/itinereve-2026",
+      },
+    },
+    {
+      type: "route",
+      title: "Itinéraire",
+      card: {
+        slug: "rives-et-cotaux-mars-2026-tour-d-argentat",
+        title: "Tour d’Argentat",
+        townshipLabel: "Argentat",
+        imageUrl:
+          SITE + "/images/routes/rives-et-cotaux-mars-2026-tour-d-argentat-main.png",
+        imageAlt: null,
+        excerpt: "",
+        url: SITE + "/fr/routes/rives-et-cotaux-mars-2026-tour-d-argentat",
+      },
+    },
+    {
+      type: "route",
+      title: "Itinéraire",
+      card: {
+        slug: "ape-albussac-2026",
+        title: "APE 2026",
+        townshipLabel: "Albussac",
+        imageUrl: SITE + "/images/routes/ape-albussac-2026-main.png",
+        imageAlt: null,
+        excerpt: "",
+        url: SITE + "/fr/routes/ape-albussac-2026",
+      },
+    },
+    {
+      type: "route",
+      title: "Itinéraire",
+      card: {
+        slug: "fdv-2026-12kms",
+        title: "Fête du village 2026",
+        townshipLabel: "Bassignac-Le-Haut",
+        imageUrl: SITE + "/images/routes/fdv-2026-12kms-main.png",
+        imageAlt: null,
+        excerpt: "",
+        url: SITE + "/fr/routes/fdv-2026-12kms",
+      },
+    },
+    {
+      type: "route",
+      title: "Itinéraire",
+      card: {
+        slug: "fdv-auriac-2026",
+        title: "Fête du village 2026",
+        townshipLabel: "Auriac",
+        imageUrl: SITE + "/images/routes/fdv-auriac-2026-main.png",
+        imageAlt: null,
+        excerpt: "",
+        url: SITE + "/fr/routes/fdv-auriac-2026",
+      },
+    },
+  ];
+
+  return [
+    { type: "intro", body: MODELE_AOUT_EDITEO },
+    ...routes.slice(0, 3),
+    { type: "texte", title: "", body: MODELE_TEXTE_BUREAU },
+    ...routes.slice(3),
+    { type: "adhesion" },
+  ];
+}
