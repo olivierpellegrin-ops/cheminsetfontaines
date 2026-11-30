@@ -48,6 +48,10 @@ import {
 
 const TRACE_COLOR = "#ffd500";
 const ACCENT_COLOR = "#c08a21";
+// Rayon de rattrapage (pixels) d'un clic sur une tête de marqueur
+// départ/arrivée : l'épingle DOM est plus large que le cercle du point,
+// et sa tête est décalée vers le haut de sa pointe (ancre « bottom »).
+const MARKER_HIT_PX = 16;
 
 type PtFeature = {
   type: "Feature";
@@ -383,6 +387,37 @@ export default function TraceEditor({
         const feats = map.queryRenderedFeatures(e.point, { layers: ["gpx-points"] });
         if (feats.length > 0) return;
         const m = modeRef.current;
+        // Les marqueurs départ/arrivée sont des épingles DOM posées sur la
+        // carte (pointer-events: none, cf. plus bas) : un clic sur leur tête
+        // traverse mais ne touche aucun cercle de point, car la tête est
+        // plus large et décalée de la pointe. On rattrape ces clics par
+        // proximité en pixels — en Liaison seules les EXTRÉMITÉS sont
+        // candidates (ancrage / fermeture), en Insertion tous les points.
+        if (m === "link" || m === "insert") {
+          const pts = pointsRef.current;
+          if (pts && pts.length > 0) {
+            const candidates =
+              m === "link" ? [0, pts.length - 1] : pts.map((_, i) => i);
+            let best = -1;
+            let bestDist = MARKER_HIT_PX;
+            for (const i of candidates) {
+              const p = map.project([pts[i].lng, pts[i].lat]);
+              const d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
+              if (d < bestDist) {
+                bestDist = d;
+                best = i;
+              }
+            }
+            if (best >= 0) {
+              if (m === "link") {
+                handleLinkPointClick(best);
+              } else {
+                handleInsertPointClick(best);
+              }
+              return;
+            }
+          }
+        }
         if (m === "link") {
           handleLinkMapClick(e.lngLat);
           return;
@@ -548,19 +583,28 @@ export default function TraceEditor({
     ptsSource.setData(pointsToCollection(points));
     lineSource.setData(pointsToLine(points));
     // Marqueurs départ / arrivée (même code couleur que le viewer).
+    // pointer-events: none — sans cela l'épingle DOM avale les clics : un
+    // clic sur le marqueur ne déclenche NI le clic du calque des points NI
+    // le clic carte (symptôme G2 : ancrage Liaison impossible sur les
+    // extrémités, aucun message). Le clic traverse et le rattrapage par
+    // proximité (MARKER_HIT_PX) fait le reste.
     const first = points[0];
     const last = points[points.length - 1];
     if (!startMarkerRef.current) {
-      startMarkerRef.current = new maplibregl.Marker({ color: "#1c6b3a" })
+      const mk = new maplibregl.Marker({ color: "#1c6b3a" })
         .setLngLat([first.lng, first.lat])
         .addTo(map);
+      mk.getElement().style.pointerEvents = "none";
+      startMarkerRef.current = mk;
     } else {
       startMarkerRef.current.setLngLat([first.lng, first.lat]);
     }
     if (!endMarkerRef.current) {
-      endMarkerRef.current = new maplibregl.Marker({ color: "#a3252c" })
+      const mk = new maplibregl.Marker({ color: "#a3252c" })
         .setLngLat([last.lng, last.lat])
         .addTo(map);
+      mk.getElement().style.pointerEvents = "none";
+      endMarkerRef.current = mk;
     } else {
       endMarkerRef.current.setLngLat([last.lng, last.lat]);
     }
