@@ -58,6 +58,11 @@
       remplace le lien Mailchimp, page d'archive publique
       /fr/newsletters/<slug> rendue par le moteur d'e-mail, bouton « Lire »
       interne — le compte Mailchimp peut être fermé sans lien mort ;
+      [x] correctif internalisation (30/11 au soir) : un numéro internalisé
+      (archivée SANS envoi réel) reste MODIFIABLE dans l'éditeur (la garde
+      « déjà envoyé » ne s'applique qu'à un envoi réel, sentAt), et le bouton
+      « Internaliser » reste disponible sur ces numéros pour ré-injecter les
+      blocs (mauvais modèle, retouche complète) ;
 
       [ ] N4 envoi de masse + reprise par lots + DNS SPF/DKIM/DMARC ;
       [ ] N5 réseaux sociaux assistés

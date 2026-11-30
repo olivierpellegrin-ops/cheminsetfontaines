@@ -76,7 +76,11 @@ export async function saveNewsletter(
   }
   const nl = await prisma.newsletter.findUnique({ where: { id } });
   if (!nl) return { ok: false, message: "Numéro introuvable." };
-  if (nl.status === "valide_envoyee" || nl.status === "archivee") {
+  // Garde « déjà envoyé » : un numéro RÉELLEMENT envoyé (brique N4,
+  // sentAt) n'est plus modifiable ; un ancien numéro Mailchimp
+  // INTERNALISÉ (statut archivée sans envoi réel) reste retouchable
+  // dans l'éditeur — c'est tout l'objet de l'internalisation.
+  if (nl.status === "valide_envoyee" || (nl.status === "archivee" && nl.sentAt)) {
     return { ok: false, message: "Ce numéro a déjà été envoyé : il n'est plus modifiable." };
   }
 
@@ -370,8 +374,14 @@ export async function internalizeNewsletter(fd: FormData): Promise<void> {
   const modele = String(fd.get("modele") ?? "aout");
   const nl = await prisma.newsletter.findUnique({ where: { id } });
 
-  // Garde : seuls les anciens numéros à lien externe sont internalisables.
-  if (!nl || !nl.externalUrl) {
+  // Garde : internalisable = ancien numéro à lien externe, OU numéro déjà
+  // internalisé mais jamais réellement envoyé (ré-injection des blocs,
+  // par exemple après un mauvais choix de modèle — aucune perte, les
+  // blocs sont simplement remplacés par le modèle demandé).
+  const internalisable =
+    Boolean(nl?.externalUrl) ||
+    (nl?.status === "archivee" && !nl?.sentAt);
+  if (!nl || !internalisable) {
     revalidatePath("/admin/newsletters");
     return;
   }

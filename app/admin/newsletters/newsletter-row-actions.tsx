@@ -17,16 +17,18 @@ import {
  * Internalisation (30/11) : un ancien numéro Mailchimp (lien externe)
  * peut recevoir ses blocs internes (modèle août ou septembre 2026) —
  * son bouton « Lire » bascule alors vers l'archive du site et le compte
- * Mailchimp peut être fermé sans lien mort.
+ * Mailchimp peut être fermé sans lien mort. Le bouton reste disponible
+ * sur un numéro déjà internalisé mais jamais envoyé (ré-injection des
+ * blocs, par exemple après un mauvais choix de modèle).
  */
 export default function NewsletterRowActions({
   newsletterId,
   sent,
-  externalUrl,
+  internalisable,
 }: {
   newsletterId: string;
   sent: boolean;
-  externalUrl: string | null;
+  internalisable: boolean;
 }) {
   return (
     <>
@@ -36,16 +38,17 @@ export default function NewsletterRowActions({
           Dupliquer
         </button>
       </form>
-      {externalUrl && (
+      {internalisable && (
         <form
           action={internalizeNewsletter}
           onSubmit={(e) => {
             if (
               !window.confirm(
-                "Remplacer le lien Mailchimp de ce numéro par la version interne ?\n\n" +
-                  "Le numéro reçoit les blocs du modèle choisi, passe en statut " +
+                "Injecter les blocs du modèle choisi dans ce numéro ?\n\n" +
+                  "Le numéro reçoit les blocs (août ou septembre 2026), passe en statut " +
                   "« archivée » et son bouton « Lire la newsletter » pointera vers " +
-                  "l\u2019archive du site. Le lien Mailchimp ne sera plus utilisé."
+                  "l\u2019archive du site. Les blocs restent retouchables dans l\u2019éditeur " +
+                  "et l\u2019opération peut être rejouée."
               )
             ) {
               e.preventDefault();
