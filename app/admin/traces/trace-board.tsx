@@ -156,14 +156,15 @@ function Row({
               <button type="button" className="cf-traces__mini" onClick={onVoir}>
                 Voir
               </button>
-              <button
-                type="button"
+              {/* G1 (spec cf-spec-editeur-gpx, 30/11/2026) : l'éditeur plein
+                  écran remplace le bouton inactif posé en S3. */}
+              <Link
                 className="cf-traces__mini"
-                disabled
-                title="Éditeur de tracé : brique future"
+                href={`/admin/traces/${row.id}/editer`}
+                title="Ouvre l'éditeur plein écran : sélection/suppression de points avec reconnexion automatique, undo/redo"
               >
                 Modifier
-              </button>
+              </Link>
             </>
           ) : null}
           {/* S4 : le stock « Prêts à publier » ouvre le formulaire d'itinéraire

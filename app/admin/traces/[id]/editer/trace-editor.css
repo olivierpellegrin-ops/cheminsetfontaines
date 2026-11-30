@@ -1,0 +1,193 @@
+/*
+ * Brique G1 « Éditeur de tracés GPX » (spec cf-spec-editeur-gpx, 30/11/2026).
+ * PLEIN VIEWPORT (E5) : la page se fixe par-dessus l'interface admin
+ * (position: fixed; inset: 0), la carte occupe tout l'écran — pas de
+ * conteneur 960/1280 px, pas de scrolling de page. Tout est scopé .cf-tedit
+ * (leçon PR #15 : jamais d'héritage de la grille admin.css).
+ */
+
+.cf-tedit {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #f6f8f6;
+  display: flex;
+  flex-direction: column;
+  font-family: inherit;
+}
+
+/* Barre d'en-tête : retour, titre, badge d'état, téléchargement. */
+.cf-tedit__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid #dde4e0;
+  flex: 0 0 auto;
+}
+.cf-tedit__back {
+  color: #163c32;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cf-tedit__titles {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cf-tedit__titles strong {
+  font-size: 15px;
+  color: #163c32;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cf-tedit__badge {
+  font-size: 11px;
+  border-radius: 99px;
+  padding: 3px 10px;
+  background: #e8eee4;
+  color: #43534a;
+  white-space: nowrap;
+}
+.cf-tedit__badge--dirty {
+  background: #f3ead6;
+  color: #8a6414;
+}
+
+/* Boutons (même esprit que les mini-boutons du chantier). */
+.cf-tedit__btn {
+  background: #163c32;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cf-tedit__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cf-tedit__btn--danger {
+  background: #a3252c;
+}
+
+/* Corps : la carte remplit tout, le panneau flotte en bas à gauche. */
+.cf-tedit__body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cf-tedit__map {
+  position: absolute;
+  inset: 0;
+}
+
+/* Cadre de sélection rectangulaire (coordonnées viewport => position fixed). */
+.cf-tedit__rect {
+  position: fixed;
+  display: none;
+  background: rgba(193, 138, 33, 0.15);
+  border: 1px dashed #c08a21;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Panneau d'édition flottant. */
+.cf-tedit__panel {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  width: 300px;
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #dde4e0;
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cf-tedit__modes {
+  display: flex;
+  gap: 8px;
+}
+.cf-tedit__mode {
+  flex: 1;
+  background: #fff;
+  border: 1px solid #d2dccb;
+  border-radius: 6px;
+  padding: 7px 0;
+  font-size: 13px;
+  cursor: pointer;
+  color: #43534a;
+}
+.cf-tedit__mode.is-active {
+  background: #163c32;
+  border-color: #163c32;
+  color: #fff;
+}
+.cf-tedit__hint {
+  margin: 0;
+  font-size: 12px;
+  color: #6a7a70;
+  line-height: 1.45;
+}
+.cf-tedit__stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+}
+.cf-tedit__stat {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #43534a;
+  border-bottom: 1px solid #f0f2ef;
+  padding-bottom: 4px;
+}
+.cf-tedit__stat strong {
+  color: #163c32;
+}
+.cf-tedit__history {
+  display: flex;
+  gap: 8px;
+}
+.cf-tedit__history .cf-tedit__btn {
+  flex: 1;
+  background: #fff;
+  color: #163c32;
+  border: 1px solid #163c32;
+}
+.cf-tedit__status {
+  margin: 0;
+  font-size: 12px;
+  color: #2c5a33;
+  background: #e2efe4;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.cf-tedit__error {
+  margin: 0;
+  font-size: 12px;
+  color: #a3252c;
+  background: #f7e6e7;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.cf-tedit__note {
+  margin: 0;
+  font-size: 11px;
+  color: #6a7a70;
+  line-height: 1.45;
+}
