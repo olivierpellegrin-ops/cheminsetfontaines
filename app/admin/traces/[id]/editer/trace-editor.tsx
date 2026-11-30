@@ -112,6 +112,7 @@ export default function TraceEditor({
   const baselineRef = useRef<EditPoint[] | null>(null);
   const rectActiveRef = useRef(false);
   const drawingRef = useRef(false);
+  const errorShownRef = useRef(false);
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const [points, setPoints] = useState<EditPoint[] | null>(null);
@@ -179,13 +180,13 @@ export default function TraceEditor({
     hoverIdRef.current = null;
   };
 
-  // Carte plein écran, fond Plan OSM (style MapTiler « basic », spec §3.6 :
+  // Carte plein écran, fond Plan OSM (style MapTiler « basic-v2 », spec §3.6 :
   // on édite sur les routes/chemins visibles, pas sur le satellite).
   useEffect(() => {
     if (!containerRef.current || !maptilerKey) return;
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: `https://api.maptiler.com/maps/basic/style.json?key=${maptilerKey}`,
+      style: `https://api.maptiler.com/maps/basic-v2/style.json?key=${maptilerKey}`,
       center: [1.55, 45.1],
       zoom: 6,
       attributionControl: { compact: true },
@@ -193,6 +194,20 @@ export default function TraceEditor({
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
+    // Recette 30/11 : une carte blanche silencieuse (style refusé) doit se
+    // VOIR — le style MapTiler actuel est « basic-v2 » (les noms sans -v2
+    // n'existent plus pour ce style). On ne remonte que la première erreur
+    // fatale (style/clé), pas les tuiles évanescentes.
+    map.on("error", (e) => {
+      const msg = e.error instanceof Error ? e.error.message : String(e.error ?? "");
+      if (errorShownRef.current) return;
+      if (/style|key|401|403|unauthor|forbidden/i.test(msg)) {
+        errorShownRef.current = true;
+        setError(
+          `Fond de carte en échec (${msg}). Vérifie MAPTILER_KEY dans le .env puis recharge la page.`
+        );
+      }
+    });
 
     map.on("load", () => {
       map.addSource("gpx-line-src", { type: "geojson", data: emptyLine });
