@@ -52,6 +52,9 @@ const ACCENT_COLOR = "#c08a21";
 // départ/arrivée : l'épingle DOM est plus large que le cercle du point,
 // et sa tête est décalée vers le haut de sa pointe (ancre « bottom »).
 const MARKER_HIT_PX = 16;
+// Rayon de choix d'un tronçon : clic sur (ou près de) la ligne du tracé
+// en mode Insertion — le tronçon le plus proche en pixels est choisi.
+const SEGMENT_HIT_PX = 12;
 
 type PtFeature = {
   type: "Feature";
@@ -394,6 +397,43 @@ export default function TraceEditor({
         const feats = map.queryRenderedFeatures(e.point, { layers: ["gpx-points"] });
         if (feats.length > 0) return;
         const m = modeRef.current;
+        // Insertion — clic sur la LIGNE du tracé : choix direct du tronçon
+        // le plus proche en pixels (prioritaire tant que le tronçon n'est
+        // pas encore choisi). Au point de fusion d'une boucle ou dans un
+        // faisceau de points GPS empilés au départ, les points voisins
+        // sont indiscernables au clic : la ligne, elle, désigne le
+        // tronçon sans ambiguïté.
+        if (m === "insert" && insBRef.current == null) {
+          const pts = pointsRef.current;
+          if (pts && pts.length >= 2) {
+            let segA = -1;
+            let segD = SEGMENT_HIT_PX;
+            for (let i = 0; i + 1 < pts.length; i++) {
+              const p1 = map.project([pts[i].lng, pts[i].lat]);
+              const p2 = map.project([pts[i + 1].lng, pts[i + 1].lat]);
+              const dx = p2.x - p1.x;
+              const dy = p2.y - p1.y;
+              const len2 = dx * dx + dy * dy;
+              let t =
+                len2 > 0
+                  ? ((e.point.x - p1.x) * dx + (e.point.y - p1.y) * dy) / len2
+                  : 0;
+              if (t < 0) t = 0;
+              else if (t > 1) t = 1;
+              const cx = p1.x + t * dx;
+              const cy = p1.y + t * dy;
+              const d = Math.hypot(e.point.x - cx, e.point.y - cy);
+              if (d < segD) {
+                segD = d;
+                segA = i;
+              }
+            }
+            if (segA >= 0) {
+              chooseInsertSegment(segA, segA + 1);
+              return;
+            }
+          }
+        }
         // Les marqueurs départ/arrivée sont des épingles DOM posées sur la
         // carte (pointer-events: none, cf. plus bas) : un clic sur leur tête
         // traverse mais ne touche aucun cercle de point, car la tête est
@@ -821,6 +861,25 @@ export default function TraceEditor({
     }
   }
 
+  /**
+   * Insertion — choix DIRECT du tronçon en cliquant la ligne du tracé :
+   * les deux ancres prennent les extrémités du tronçon cliqué (tout
+   * ancrage partiel précédent est remplacé). C'est le moyen fiable au
+   * point de fusion d'une boucle ou dans un faisceau de points GPS
+   * empilés au départ : le tronçon est désigné visuellement, aucun point
+   * à identifier.
+   */
+  function chooseInsertSegment(a: number, b: number) {
+    insARef.current = a;
+    setInsA(a);
+    insBRef.current = b;
+    setInsB(b);
+    insertAfterRef.current = Math.min(a, b) + 1;
+    setStatus(
+      "Tronçon choisi : cliquez la carte, chaque clic insère un point entre les deux ancres. Échap pour terminer."
+    );
+  }
+
   /** Insertion — clic sur un point : pose des ancres sur deux voisins. */
   function handleInsertPointClick(idx: number) {
     const pts = pointsRef.current;
@@ -871,7 +930,7 @@ export default function TraceEditor({
       insARef.current = idx;
       setInsA(idx);
       setStatus(
-        "Ces deux points ne sont pas voisins — l'insertion se fait dans UN tronçon. Nouvel ancrage sur ce point. Pour remplacer un tronçon : supprimez d'abord ses points, puis insérez. Au point de fusion, les tronçons valides partent vers le premier point du tracé ou vers l'avant-dernier."
+        "Ces deux points ne sont pas voisins — l'insertion se fait dans UN tronçon. Le plus simple : cliquez directement la ligne du tracé à l'endroit à compléter. Pour remplacer un tronçon erroné : supprimez d'abord ses points, puis insérez."
       );
       return;
     }
@@ -892,7 +951,7 @@ export default function TraceEditor({
     const cursor = insertAfterRef.current;
     if (a == null || b == null || cursor == null) {
       setStatus(
-        "Insertion : cliquez d'abord DEUX points voisins du tracé (le tronçon à compléter)."
+        "Insertion : cliquez la LIGNE du tracé à l'endroit à compléter (ou deux points voisins du tronçon)."
       );
       return;
     }
@@ -1103,7 +1162,7 @@ export default function TraceEditor({
               ? "Cliquez-glissez sur la carte : tous les points dans le rectangle rejoignent la sélection. Pour déplacer la carte, repassez en mode Point (Maj+clic-glisser fonctionne dans les deux modes)."
               : mode === "link"
               ? "Prolonger ou refermer : cliquez le point de départ ou d'arrivée (extrémité du tracé) pour ancrer, puis dessinez la suite sur la carte. « Fermer la boucle » (ou clic sur l'autre extrémité) referme le tracé. Une série dessinée = une annulation (Ctrl+Z)."
-              : "Compléter un tronçon : cliquez deux points VOISINS, puis la carte — chaque clic insère un point entre eux. Pour remplacer un tronçon erroné : supprimez-le d'abord (mode Point ou Rectangle), puis insérez. Une série dessinée = une annulation."}
+              : "Compléter un tronçon : cliquez la ligne du tracé à l'endroit à compléter (ou cliquez deux points VOISINS), puis dessinez — chaque clic insère un point dans le tronçon choisi. Pour remplacer un tronçon erroné : supprimez-le d'abord (mode Point ou Rectangle), puis insérez. Une série dessinée = une annulation."}
           </p>
           {linkIdx != null || insA != null ? (
             <div className="cf-tedit__history">
