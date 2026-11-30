@@ -52,6 +52,12 @@
       [x] N3.9 WYSIWYG : [x] 1/2 canvas vivant (toolbar, réglages au clic,
       aperçu réel dans la page), [x] 2/2 glisser-déposer par poignée +
       édition en place (paragraphes, titres, colonnes d'itinéraire) ;
+      [x] Internalisation des anciens numéros Mailchimp (30/11) : le numéro
+      d'août 2026 reconstruit en blocs depuis l'export HTML (modèle interne
+      à côté du modèle septembre), action « Internaliser » dans l'admin qui
+      remplace le lien Mailchimp, page d'archive publique
+      /fr/newsletters/<slug> rendue par le moteur d'e-mail, bouton « Lire »
+      interne — le compte Mailchimp peut être fermé sans lien mort ;
 
       [ ] N4 envoi de masse + reprise par lots + DNS SPF/DKIM/DMARC ;
       [ ] N5 réseaux sociaux assistés

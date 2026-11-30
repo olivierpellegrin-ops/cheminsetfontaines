@@ -11,7 +11,7 @@ import { emailBaseUrl } from "@/lib/mail/notifications";
 import { normalizeSlug } from "@/lib/slug";
 import { generateMonthlyNewsletter, renderNewsletter } from "@/lib/newsletter-engine";
 import { blocksHash, parseBlocks, type NlBlock } from "@/lib/newsletters";
-import { modeleStandardBlocks } from "@/lib/newsletter-modele";
+import { modeleStandardBlocks, modeleAout2026Blocks } from "@/lib/newsletter-modele";
 
 /**
  * Server Actions du back-office (brique N3, spec §6.3) : génération du
@@ -350,4 +350,47 @@ export async function createNewsletterModele(fd: FormData): Promise<void> {
 
   revalidatePath("/admin/newsletters");
   redirect("/admin/newsletters/" + nl.id + "/editer");
+}
+
+/**
+ * « Internaliser » un ancien numéro Mailchimp (brique de fin de chantier
+ * Mailchimp, 30/11) : le numéro d'archive référencé par un lien externe
+ * (externalUrl) reçoit une conception en blocs internes (modèle août ou
+ * septembre 2026 reconstruit depuis l'export HTML Mailchimp), passe en
+ * statut « archivée » et PERD son externalUrl. Le bouton « Lire la
+ * newsletter » de l'archive publique pointe alors vers la page interne
+ * du numéro (rendue par le moteur de l'e-mail) : le site ne dépend plus
+ * de l'existence du compte Mailchimp, qui peut être fermé.
+ */
+export async function internalizeNewsletter(fd: FormData): Promise<void> {
+  const session = await auth();
+  if (!session?.user) redirect("/admin/login");
+
+  const id = String(fd.get("id") ?? "");
+  const modele = String(fd.get("modele") ?? "aout");
+  const nl = await prisma.newsletter.findUnique({ where: { id } });
+
+  // Garde : seuls les anciens numéros à lien externe sont internalisables.
+  if (!nl || !nl.externalUrl) {
+    revalidatePath("/admin/newsletters");
+    return;
+  }
+
+  const blocks =
+    modele === "septembre" ? modeleStandardBlocks() : modeleAout2026Blocks();
+
+  await prisma.newsletter.update({
+    where: { id },
+    data: {
+      blocks: blocks as unknown as Prisma.InputJsonValue,
+      externalUrl: null,
+      status: "archivee",
+      testedAt: null,
+      testedBlocksHash: null,
+    },
+  });
+
+  revalidatePath("/admin/newsletters");
+  revalidatePath("/fr/newsletters");
+  revalidatePath("/fr/newsletters/" + nl.slug);
 }

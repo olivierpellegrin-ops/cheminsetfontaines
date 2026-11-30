@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 
@@ -73,7 +74,7 @@ export default async function NewslettersPage() {
               <h2 className="nl-title">{n.title}</h2>
               <p className="nl-desc">{n.summary}</p>
               {n.featured && <p className="nl-featured">{n.featured}</p>}
-              {n.externalUrl && (
+              {n.externalUrl ? (
                 <p className="nl-read-row">
                   <a
                     className="nl-read"
@@ -83,6 +84,12 @@ export default async function NewslettersPage() {
                   >
                     Lire la newsletter
                   </a>
+                </p>
+              ) : (
+                <p className="nl-read-row">
+                  <Link className="nl-read" href={`/fr/newsletters/${n.slug}`}>
+                    Lire la newsletter
+                  </Link>
                 </p>
               )}
             </div>

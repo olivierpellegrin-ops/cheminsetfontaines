@@ -16,6 +16,7 @@
 - **v1.7** (30/11/2026) : **G4 « Nouveau tracé » from scratch livrée** : page `/admin/traces/nouveau` (bouton « Nouveau tracé » dans la barre de /admin/traces) réutilisant l'éditeur plein écran en mode création — **recherche commune/adresse MapTiler Geocoding** (clé existante, résultats cliquables, zoom 14), fond Plan OSM, **mode Dessin** (chaque clic ajoute un point en fin de tracé, Ctrl+Z point par point, « Fermer la boucle » dupliquant les coordonnées du départ), sélection/suppression clic droit disponibles pour corriger, **« Créer le tracé »** → server action `createTraceFromScratch` : entrée directe dans le pipeline au statut SELECTED (liste « Sélectionnés »), titre local (`titleSource = local`), `stravaId` synthétique `local-<uuid>` (jamais en collision avec les ids Strava, ignoré par la synchro), distance calculée sur les points dessinés, puis ouverture de l'éditeur du nouveau tracé. Aucun changement de schéma.
 - **v1.8** (30/11/2026) : **G5 « aimant routier » + outil « Simplifier » livrées** (D2/D5) : interface `RouterEngine` (`lib/router-engine.ts`) — **Valhalla public FOSSGIS en coûting PIÉTON** (seul profil suivant les sentiers, POST /route, shapes polyline 1e-6 décodées maison) **puis OSRM Match en repli** (serveur de démonstration, profil voiture — ORS documenté en dernier recours), zéro clé, zéro dépendance npm, délai 6 s, **best-effort : jamais bloquant** (segment droit + message). L'aimant s'applique aux tronçons DESSINÉS uniquement (Liaison, Insertion, création — E4 : jamais sur le tracé enregistré, les données collectées font foi) ; les points d'ancrage ne sont jamais déplacés, seuls des points intermédiaires sont insérés ; **les clics dessinés sont sérialisés par une file** (réponses asynchrones ordonnées) **et annulables par jeton de série** (Échap, changement de mode, suppression) ; un clic aimanté = toujours UNE étape d'undo (par clic en Dessin, par série en Liaison/Insertion) ; toggle persisté en localStorage. **Outil « Simplifier »** : Douglas-Peucker maison en distance perpendicale MÉTRIQUE (projection locale plate), tolérance 1-50 m au curseur, **aperçu pointillé ochre** + stats points/distance avant-après, application manuelle = UNE étape d'undo, fermeture des boucles préservée (scission à la demi-boucle). Éditeur de tracés GPX : **les briques G1→G5 sont toutes livrées.**
 - **v1.9** (30/11/2026) : **G6 « import d'un GPX dans Nouveau tracé » livrée** (demande d'Olivier : intégrer un GPX donné par quelqu'un d'autre, le seul autre canal étant Strava) : bouton **« Importer un GPX… »** dans le panneau de création (explorateur de fichiers du disque, garde 10 Mo, parseur `parseGpxPoints` réutilisé) — les points du fichier **remplissent le tracé avec altitude et heures conservées telles quelles**, la carte se cadre dessus, le titre se pré-remplit depuis le nom du fichier (nouveau nom libre ensuite), confirmation avant remplacement si un tracé était déjà dessiné, **import = UNE étape d'undo** ; toutes les corrections restent disponibles (suppression point/rectangle, Liaison, Insertion, Simplifier, aimant pour prolonger) avant **« Créer le tracé »** qui l'enregistre dans le pipeline habituel (statut SELECTED, titre local, puis édition/enregistrement comme un tracé Strava). Aucun changement de schéma, zéro dépendance.
+- **v1.10** (30/11/2026) : **internalisation des archives Mailchimp livrée** (reco A actée par Olivier) : les deux anciens numéros référencés par un lien d'archive Mailchimp (externalUrl) peuvent être recréés EN INTERNE — le numéro d'août 2026 est reconstruit en blocs depuis l'export HTML Mailchimp fourni (édito, 6 itinéraires des fêtes de village avec communes/titres/slugs du nouveau site et vignettes auto-hébergées, texte du bureau, adhésion) aux côtés du modèle septembre existant ; action « Internaliser » dans /admin/newsletters (choix du modèle, confirmation, statut « archivée », externalUrl retiré) ; **nouvelle page d'archive publique `/fr/newsletters/<slug>`** rendue par le moteur d'e-mail (garde : numéros envoyés/archivés avec blocs uniquement) ; le bouton « Lire la newsletter » de fr/newsletters pointe vers cette page dès qu'un numéro n'a plus de lien externe. **Le compte Mailchimp peut être fermé sans lien mort.** Aucun changement de schéma, zéro dépendance.
 
 ## 1. Objet, périmètre et sources
 
@@ -588,59 +589,3 @@ Notes : [album photo à reprendre, particularités]
 2. ~~Portage pixel, back office, déploiement~~ : **livrés** (parité validée par Olivier, B0-B4 + viewer GPX 3D, Vercel + Neon en production).
 3. **N4 — envoi de masse + reprise** : worker d'envoi par lots (`maxDuration` 300 s, reprise), bouton Envoyer exigeant un test à jour (`testedAt` + `testedBlocksHash` égal à la version courante), **DNS SPF/DKIM/DMARC chez Gandi** (validation mail-tester ≥ 8/10) ; cadrer l'automatisation des envois/relances (pas de cron en Vercel Hobby).
 4. **N5 — réseaux sociaux assistés v1** : texte + image vers Meta Business Suite (API Graph = extension v2 non cadrée).
-5. **Bascule DNS Gandi du site** (A + www CNAME, sans toucher MX ni SPF/DKIM) : **à LA TOUTE FIN du chantier**, comme acté, puis checklist post-déploiement (robots/sitemap, 301 slugs, restriction Origins MapTiler).
-6. Résiduels : analytics légère, mentions légales/RGPD (n° RNA manquant), import/export CSV génériques par collection.
-7. **v0.4 — agent Strava** (§7) : attend le ZIP d'export Strava (`06_Strava/export/`) ; **carte SVG** (§9.3) : toujours non essentielle (non publiée sur l'original).
-8. Génération des spécifications **SylvaGreen Management** sur le même gabarit (après clôture C&F, séquencement acté du 20/11/2026).
-
----
-
-## 13. Éditeur de tracés GPX — spécification (v1.0 du 30/11/2026)
-
-*Source de vérité : canvas « cf-spec-editeur-gpx ». Décisions D1/D2/D4/D5 actées par Olivier le 30/11 ; D3/D6 en recommandation par défaut.*
-
-### 13.1 Contexte et besoins (E1-E6)
-
-Les GPX enregistrés en randonnée contiennent ~5 % de points erronés (hésitations, piétinements de ravito, allers-retours) et certaines boucles sont incomplètes ; l'association a aussi besoin de tracés qu'aucun enregistrement ne fournit.
-
-- **E1 — suppression** : sélectionner des points (à fort zoom), les supprimer ; le tracé se reconstruit automatiquement sur les points restants, sans interruption possible (le tracé EST la ligne reliant les points ordonnés restants).
-- **E2 — reconstitution** : relier deux points (fermer la boucle) et insérer de nouveaux points entre leurs voisins.
-- **E3 — création from scratch** : fond Plan OSM (pas satellite) + recherche de commune/adresse, dessin point à point.
-- **E4 — aimant routier** : coller les points et tronçons édités au réseau OSM (map-matching), jamais automatiquement sur le tracé enregistré (les données collectées font foi).
-- **E5 — environnement grand** : plein viewport 100vw×100vh (la taille physique de l'écran borne l'affichage, pas de canevas fixe) + zoom de précision z 13-22 (points individuellement cliquables dès ~z 17).
-- **E6 — sauvegarde** : GPX d'origine archivé, GPX corrigé = version courante servie et téléchargeable.
-
-### 13.2 Recherche open source (30/11)
-
-- **gpx.studio** (github.com/gpxstudio/gpx.studio, **licence MIT**) couvre E1-E4 mais est une application Svelte complète, pas une bibliothèque embarquable → **D1 actée : développement interne**, gpx.studio = référence UX (comme viewgpx.com pour le viewer).
-- Socle déjà en place : MapLibre GL JS v5 + @mapbox/togeojson ; métriques (haversine, D+ seuil 3 m) du viewer réutilisées ; le générateur GPX serveur (`lib/strava-gpx.ts`) sert de gabarit au sérialiseur client.
-- **D2 actée : aimant par moteurs publics Valhalla (Meili, coûting piéton) puis OSRM Match** — zéro clé à gérer, code isolé derrière une interface `RouterEngine` ; OpenRouteService (clé gratuite, profil piéton) documenté en repli de secours. Les moteurs publics sont best-effort : l'éditeur dégrade proprement (segment droit + message), jamais bloqué.
-- Recherche de position : **MapTiler Geocoding** (clé existante, zéro inscription).
-
-### 13.3 Intégration back-office
-
-- Page dédiée **`/admin/traces/[id]/editer`** (session admin, plein viewport par-dessus l'interface admin), bouton « Modifier » des listes « Sélectionnés » et « Prêts à publier ». Le GPX est servi par la route admin existante et **parsé/resérialisé dans le navigateur** : `<ele>`/`<time>` des points conservés sont recopiés tels quels, le GPX ne quitte la machine que pour l'aimant (tronçons édités) et l'enregistrement.
-- **Schéma (brique G3)** : `gpxOriginalContent String?` (archive du premier GPX, jamais réécrite) + `gpxEditedAt DateTime?` sur `StravaTrace` ; `gpxContent` reste la version courante servie ; bouton « Restaurer l'original ».
-- **Itinéraires (D4 actée)** : l'édition d'un GPX de fiche repasse par le pipeline upload B4 — en local/dev en V1, en prod après la brique « stockage » (FS Vercel lecture seule, risque déjà connu).
-- Zéro nouvelle dépendance npm jusqu'à G5 (Valhalla/OSRM et géocodage = simple fetch) ; l'outil « Simplifier » (D5 actée) = Douglas-Peucker maison (~30 lignes), manuel, avec curseur, aperçu et undo — jamais automatique.
-
-### 13.4 Briques de livraison
-
-| Brique | Contenu | Statut |
-|---|---|---|
-| **G1** | page plein écran, sélection point + rectangle, suppression E1 avec reconnexion, undo/redo (Ctrl+Z/Y), « Recadrer sur le tracé », métriques recalculées, téléchargement du GPX corrigé, bouton « Modifier » branché | livrée le 30/11 |
-| **G2** | mode Liaison (relier 2 points, fermer la boucle), mode Insertion (point entre ses voisins), marqueurs départ/arrivée | livrée le 30/11 |
-| **G3** | sauvegarde en base (`gpxOriginalContent`/`gpxEditedAt`), action Enregistrer, Restaurer l'original, édition Route via pipeline upload | livrée le 30/11 |
-| **G4** | « Nouveau tracé » from scratch : recherche commune/adresse, dessin point à point, fermeture de boucle, entrée pipeline `StravaTrace` (D3 : statut SELECTED, `titleSource` local) | livrée le 30/11 |
-| **G5** | interface `RouterEngine` + Valhalla public (piéton), OSRM Match en repli, aimant sur liaison/insertion/création ; menu « Outils » avec Simplifier Douglas-Peucker | livrée le 30/11 |
-| **G6** | import d'un GPX du disque dans « Nouveau tracé » (bouton « Importer un GPX… ») : points du fichier (ele/time conservés), cadrage auto, titre pré-rempli du nom de fichier, corrections complètes avant « Créer le tracé » ; import = une étape d'undo | livrée le 30/11 |
-
-### 13.5 Recette (extraits)
-
-1. Téléthon (12 km, D+ 167 m) : supprimer le piétinement d'un ravito → distance reculée, tracé continu, GPX téléchargé s'ouvre dans un viewer externe sans rupture.
-2. Sélection rectangulaire d'un aller-retour entier (50+ points) → suppression → undo/redo fonctionnels.
-3. Sur la station de travail : l'éditeur occupe tout l'écran ; à fort zoom les points sont individuellement cliquables.
-
----
-
-*Document de travail — repo GitHub `olivierpellegrin-ops/cheminsetfontaines`, branche `main`, dossier `docs/specs.md`.*
