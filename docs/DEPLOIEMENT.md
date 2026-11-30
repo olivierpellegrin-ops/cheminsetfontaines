@@ -48,6 +48,13 @@ Preview) :
 | `MAPTILER_KEY` | clé satellite + terrain-rgb du viewer GPX (restriction « Origins » à acter après bascule DNS) |
 | `NOTIFY_EMAIL` | `contact@cheminsetfontaines.fr` (destinataire des notifications bureau) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | émission depuis la mailbox Gandi (brique N0 « Remplacement Mailchimp », voir docs/SECRETS.md) |
+| `BLOB_READ_WRITE_TOKEN` | posée automatiquement par Vercel quand un Blob Store (Storage > Blob) est créé et lié au projet — brique « stockage prod » : uploads du back-office (GPX, photos, capture viewer) en FS lecture seule |
+
+Créer le Blob Store depuis le dashboard Vercel : onglet **Storage** > **Blob** >
+créer un store (région UE de préférence) > **Connect to project** >
+`cheminsetfontaines`. `BLOB_READ_WRITE_TOKEN` est alors injectée dans les
+variables du projet ; sans elle, le back-office retombe sur l'écriture dans
+`public/` (dev local uniquement, échoue en prod).
 
 Aucun secret dans le repo, le chat, ni les issues — règle absolue du chantier.
 

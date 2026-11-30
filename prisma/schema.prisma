@@ -83,6 +83,7 @@ model Route {
   description    String
   gpxFileName    String? // nom lisible pour le téléchargement (ex. "Auriac_CdF_2024.gpx")
   gpxUrl         String? // fallback Framer tant que public/gpx/<slug>.gpx est absent
+  gpxBlobUrl     String? // brique « stockage prod » : URL Vercel Blob du GPX uploadé (prod, FS lecture seule)
   imageUrl       String?
   imageAlt       String?
   townshipLabel  String // libellé Township Framer d'origine (affichage à l'identique)

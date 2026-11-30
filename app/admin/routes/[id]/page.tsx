@@ -71,6 +71,7 @@ export default async function EditRoutePage({
     imageUrl: route.imageUrl,
     gpxFileName: route.gpxFileName,
     gpxUrl: route.gpxUrl,
+    gpxBlobUrl: route.gpxBlobUrl,
     imageAlt: route.imageAlt,
     photoCount: route._count.photos,
     photos: route.photos,
