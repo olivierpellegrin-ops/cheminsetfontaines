@@ -113,6 +113,7 @@ export default function TraceEditor({
   const rectActiveRef = useRef(false);
   const drawingRef = useRef(false);
   const errorShownRef = useRef(false);
+  const lastMapErrorRef = useRef<string | null>(null);
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const [points, setPoints] = useState<EditPoint[] | null>(null);
@@ -123,6 +124,7 @@ export default function TraceEditor({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [diag, setDiag] = useState<string | null>(null);
 
   const metrics = useMemo(
     () => (points ? computeEditMetrics(points) : null),
@@ -139,6 +141,37 @@ export default function TraceEditor({
   useEffect(() => {
     pointsRef.current = points;
   }, [points]);
+
+  // DIAGNOSTIC temporaire (incident « carte blanche », à retirer après cause
+  // trouvée) : le composant s'auto-inspecte et affiche son état réel dans le
+  // panneau — dimensions du conteneur, présence du DOM MapLibre, instance,
+  // style, canvas, et dernière erreur carte même si elle ne matche pas le
+  // filtre du bandeau. Rien à ouvrir côté utilisateur : tout s'affiche ici.
+  useEffect(() => {
+    const lines = () => {
+      const c = containerRef.current;
+      const map = mapRef.current;
+      const r = c ? c.getBoundingClientRect() : null;
+      return [
+        "Diagnostic (auto-inspection, disparaît après résolution) :",
+        `conteneur : ${c ? `${Math.round(r!.width)}x${Math.round(r!.height)}px` : "ABSENT"}`,
+        `dom maplibre : ${c?.querySelector(".maplibregl-map") ? "présent" : "ABSENT"}`,
+        `contrôles : ${c?.querySelector(".maplibregl-ctrl") ? "présents" : "ABSENTS"}`,
+        `instance : ${map ? "créée" : "NON CRÉÉE"}`,
+        `style : ${map ? (map.isStyleLoaded() ? "chargé" : "pas chargé") : "-"}`,
+        `canvas : ${map ? `${map.getCanvas().width}x${map.getCanvas().height}` : "-"}`,
+        `vue : ${map ? `z${map.getZoom().toFixed(1)} @ ${map.getCenter().lng.toFixed(2)},${map.getCenter().lat.toFixed(2)}` : "-"}`,
+        `dernière erreur carte : ${lastMapErrorRef.current ?? "aucune"}`,
+      ].join("\n");
+    };
+    setDiag(lines());
+    const iv = window.setInterval(() => setDiag(lines()), 1200);
+    const stop = window.setTimeout(() => window.clearInterval(iv), 20000);
+    return () => {
+      window.clearInterval(iv);
+      window.clearTimeout(stop);
+    };
+  }, []);
 
   // Lecture du GPX via la route admin existante (même canal que l'aperçu [Voir]).
   useEffect(() => {
@@ -218,6 +251,7 @@ export default function TraceEditor({
       // Toujours en console : le bandeau ne montre que la 1re erreur fatale,
       // la console garde la trace complète pour le diagnostic.
       console.error("[éditeur tracé] erreur carte :", msg);
+      lastMapErrorRef.current = msg;
       if (errorShownRef.current) return;
       if (/style|key|401|403|unauthor|forbidden|fetch|network|json/i.test(msg)) {
         errorShownRef.current = true;
@@ -690,6 +724,7 @@ export default function TraceEditor({
             <p className="cf-tedit__status">{status}</p>
           ) : null}
           {!points && !error ? <p className="cf-tedit__status">Lecture du GPX…</p> : null}
+          {diag ? <pre className="cf-tedit__note">{diag}</pre> : null}
           <p className="cf-tedit__note">
             Reconnexion automatique : le tracé est la ligne reliant les points restants,
             aucune interruption possible. L&apos;enregistrement en base arrive avec la
