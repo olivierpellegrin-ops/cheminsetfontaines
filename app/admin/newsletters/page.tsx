@@ -136,7 +136,7 @@ export default async function AdminNewslettersPage() {
                       <NewsletterRowActions
                         newsletterId={nl.id}
                         sent={sent}
-                        externalUrl={nl.externalUrl}
+                        internalisable={Boolean(nl.externalUrl) || (nl.status === "archivee" && !nl.sentAt)}
                       />
                     </div>
                   </td>
