@@ -831,14 +831,36 @@ export default function TraceEditor({
       );
       return;
     }
-    const a = insARef.current;
-    if (a == null) {
+    const a0 = insARef.current;
+    if (a0 == null) {
       insARef.current = idx;
       setInsA(idx);
       setStatus(
         "Ancre posée : cliquez maintenant un point VOISIN (immédiatement avant ou après sur le tracé)."
       );
       return;
+    }
+    // Point de fusion (tracé bouclé : index 0 et dernier coïncident) :
+    // l'ancre posée au pixel de la fusion peut être l'une OU l'autre des
+    // deux moitiés empilées, selon le chemin du clic (cercle direct ou
+    // rattrapage proximité). La fusion doit se comporter comme un NŒUD
+    // unique — si le point cliqué est voisin de l'AUTRE moitié, on
+    // bascule silencieusement l'ancre sur celle-ci : ancrer la fusion
+    // puis cliquer l'arrivée OU le premier point du tracé valide
+    // toujours le bon tronçon.
+    let a = a0;
+    if (Math.abs(idx - a) !== 1) {
+      const lastIdx = pts.length - 1;
+      const fused =
+        lastIdx >= 1 &&
+        Math.abs(pts[0].lat - pts[lastIdx].lat) <= 1e-6 &&
+        Math.abs(pts[0].lng - pts[lastIdx].lng) <= 1e-6;
+      if (fused && a0 === lastIdx && idx === 1) a = 0;
+      else if (fused && a0 === 0 && idx === lastIdx - 1) a = lastIdx;
+      if (a !== a0) {
+        insARef.current = a;
+        setInsA(a);
+      }
     }
     if (idx === a) {
       endRun();
@@ -849,7 +871,7 @@ export default function TraceEditor({
       insARef.current = idx;
       setInsA(idx);
       setStatus(
-        "Ces deux points ne sont pas voisins — l'insertion se fait dans UN tronçon. Nouvel ancrage sur ce point. Pour remplacer un tronçon : supprimez d'abord ses points, puis insérez."
+        "Ces deux points ne sont pas voisins — l'insertion se fait dans UN tronçon. Nouvel ancrage sur ce point. Pour remplacer un tronçon : supprimez d'abord ses points, puis insérez. Au point de fusion, les tronçons valides partent vers le premier point du tracé ou vers l'avant-dernier."
       );
       return;
     }
