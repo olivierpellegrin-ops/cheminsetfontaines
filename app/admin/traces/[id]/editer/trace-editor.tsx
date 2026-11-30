@@ -22,6 +22,11 @@ import {
  * reliant les points ordonnés restants, la reconnexion est donc garantie par
  * construction, aucune interruption possible.
  *
+ * Correction « carte blanche » (30/11) : en dev le CSS de la page est injecté
+ * après l'hydratation — la carte attend donc le layout réel du conteneur
+ * (polling > 10 px) avant de se construire, sinon le cadrage initial
+ * dégénérait (zoom ~212) et le rendu était une unique tuile sur-zoomée.
+ *
  * Sélection : clic point à point (mode Point) ou rectangle dessiné à la
  * souris (mode Rectangle, ou Maj+clic-glisser) — indispensable pour les
  * piétinements qui font des dizaines de points d'affilée. Undo/redo complet
