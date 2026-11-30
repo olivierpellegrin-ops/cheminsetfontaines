@@ -187,6 +187,12 @@ export default async function AdminTracesPage({
       </div>
 
       <div className="cf-traces__bar">
+        {/* G4 (spec cf-spec-editeur-gpx §13.4) : création d'un tracé from
+            scratch dans le même éditeur plein écran (recherche, dessin
+            point à point, entrée directe en « Sélectionnés »). */}
+        <Link className="cf-traces__bar-btn" href="/admin/traces/nouveau">
+          Nouveau tracé
+        </Link>
         <span className="cf-traces__bar-status">
           {credential
             ? `Connecté à Strava en tant que ${credential.athleteName}${

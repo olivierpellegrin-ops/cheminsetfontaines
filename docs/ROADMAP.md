@@ -100,8 +100,11 @@
       « Enregistrer » de l'éditeur, « Restaurer l'original » (archive
       conservée, restauration répétable) ; le pipeline d'itinéraire S4
       consomme la version éditée (`gpxContent`) — livrée le 30/11
-- [ ] G4 — création from scratch (recherche commune/adresse MapTiler,
-      fond Plan OSM, dessin point à point)
+- [x] G4 — création from scratch (recherche commune/adresse MapTiler,
+      fond Plan OSM, dessin point à point) — livrée le 30/11 au soir :
+      page « Nouveau tracé » réutilisant l'éditeur (mode Dessin, fermeture
+      de boucle), entrée directe en « Sélectionnés » (statut SELECTED,
+      titre local)
 - [ ] G5 — aimant routier (Valhalla/OSRM publics) + outil « Simplifier »
       (Douglas-Peucker manuel, D5)
 
