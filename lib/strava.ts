@@ -32,6 +32,19 @@ export class StravaNotConnectedError extends Error {
     super("Aucun compte Strava connecté");
   }
 }
+/**
+ * Les jetons chiffrés en base ne sont plus déchiffrables : AUTH_SECRET (clé de
+ * chiffrement) différent de celui qui a stocké les jetons — base déplacée
+ * entre machines, .env resynchronisé, secret régénéré. Par conception, la
+ * ligne est irrécupérable : seule une reconnexion OAuth repart proprement.
+ */
+export class StravaCredentialUnreadableError extends Error {
+  constructor() {
+    super(
+      "Connexion Strava illisible : les jetons chiffrés en base ne correspondent plus à la clé du serveur. Depuis la page Tracés, clique sur « Réinitialiser la connexion » puis « Connecter Strava »."
+    );
+  }
+}
 
 /* ------------------------- chiffrement des jetons ------------------------- */
 
@@ -57,6 +70,20 @@ export function decryptToken(payload: string): string {
   const decipher = createDecipheriv("aes-256-gcm", encKey(), Buffer.from(ivB64, "base64url"));
   decipher.setAuthTag(Buffer.from(tagB64, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(dataB64, "base64url")), decipher.final()]).toString("utf8");
+}
+
+/**
+ * Vrai si une ligne de jeton stockée reste déchiffrable avec la clé courante.
+ * Sert à la page Tracés à détecter l'état dégradé (jetons illisibles) AVANT
+ * que les actions ne plantent, pour proposer la réinitialisation.
+ */
+export function isCredentialRowReadable(encryptedAccessToken: string): boolean {
+  try {
+    decryptToken(encryptedAccessToken);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /* ----------------------------- configuration ----------------------------- */
@@ -229,15 +256,21 @@ export async function saveCredential(tokens: StravaTokenSet, scope: string): Pro
 export async function loadCredential(): Promise<StoredCredential | null> {
   const cred = await prisma.stravaCredential.findFirst();
   if (!cred) return null;
-  return {
-    id: cred.id,
-    athleteId: cred.athleteId,
-    athleteName: cred.athleteName,
-    scope: cred.scope,
-    expiresAt: cred.expiresAt,
-    accessToken: decryptToken(cred.accessToken),
-    refreshToken: decryptToken(cred.refreshToken),
-  };
+  try {
+    return {
+      id: cred.id,
+      athleteId: cred.athleteId,
+      athleteName: cred.athleteName,
+      scope: cred.scope,
+      expiresAt: cred.expiresAt,
+      accessToken: decryptToken(cred.accessToken),
+      refreshToken: decryptToken(cred.refreshToken),
+    };
+  } catch {
+    // Jetons illisibles (AUTH_SECRET différent) : erreur explicite plutôt
+    // que le message brut « Unsupported state or unable to authenticate data ».
+    throw new StravaCredentialUnreadableError();
+  }
 }
 
 /**
