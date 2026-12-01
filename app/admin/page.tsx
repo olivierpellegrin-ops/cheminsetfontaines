@@ -35,6 +35,9 @@ export default async function AdminHome() {
     take: 3,
     select: { id: true, title: true, townshipLabel: true, status: true, updatedAt: true },
   });
+  // Specs §14 (D3 actée) : lien simple vers le dashboard partagé Umami
+  // (lecture seule, share URL). Variable serveur : masqué si absente.
+  const umamiShareUrl = process.env.UMAMI_SHARE_URL;
 
   return (
     <section>
@@ -59,6 +62,18 @@ export default async function AdminHome() {
           <a href="/admin/members">demandes d&apos;adhésion à traiter</a>
         </li>
       </ul>
+      {umamiShareUrl && (
+        <p>
+          <a
+            href={umamiShareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="cf-admin__allroutes"
+          >
+            Statistiques de fréquentation du site (Umami) →
+          </a>
+        </p>
+      )}
       <h2>Derniers itinéraires modifiés</h2>
       <p><a href="/admin/routes" className="cf-admin__allroutes">Voir tous les itinéraires →</a></p>
       <table className="cf-admin__table">

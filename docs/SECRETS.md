@@ -15,6 +15,7 @@ le magasin de l'hébergeur au déploiement.
 | Back-office (Auth.js, B0) | génération locale : `openssl rand -base64 32` | `AUTH_SECRET` | requis back-office |
 | Viewer GPX admin (tuiles satellite+terrain) | maptiler.com > Dashboard > Credentials | `MAPTILER_KEY` | requis viewer |
 | Stockage des médias en prod (brique « stockage prod ») | dashboard Vercel > Storage > Blob > créer un store + Connect to project (le token est posé par Vercel, jamais dans le repo) | `BLOB_READ_WRITE_TOKEN` | requis uploads en prod |
+| Mesure d'audience (specs §14, exemption CNIL) | umami.is — compte Cloud gratuit, **région UE à choisir à la création** ; Settings du site : snippet (URL du script + `data-website-id`) et « Share URL » du dashboard | `NEXT_PUBLIC_UMAMI_URL`, `NEXT_PUBLIC_UMAMI_ID`, `UMAMI_SHARE_URL` — **valeurs publiques par nature, pas des secrets** | §14 |
 | Premier compte admin (seed) | - | `ADMIN_EMAIL`, `ADMIN_PASSWORD` (+ `ADMIN_NAME` optionnel) | requis une fois, puis retirés du `.env` |
 
 Le lien de don Stripe utilisé en v1 est public par nature (Payment Link) :

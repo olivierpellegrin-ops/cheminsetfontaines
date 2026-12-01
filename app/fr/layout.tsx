@@ -1,5 +1,6 @@
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import Analytics from "@/components/Analytics";
 
 export default function FrLayout({
   children,
@@ -9,6 +10,7 @@ export default function FrLayout({
       <Header />
       <main>{children}</main>
       <Footer />
+      <Analytics />
     </>
   );
 }
