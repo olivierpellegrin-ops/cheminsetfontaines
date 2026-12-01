@@ -96,7 +96,7 @@
       re-cadrage (V1.1, 24-25/11)
 - [x] Export CSV adhérents/souscripteurs pour le bureau (Excel FR : `;` + BOM)
 - [ ] Import/export CSV génériques par collection
-- [ ] Analytics légère auto-hébergée (Umami ou Plausible CE)
+- [ ] Analytics légère (spec §14, v1.13 du 1/12 : Umami Cloud Hobby UE recommandé, mesure d'audience exemptée de consentement, mise à jour de /fr/confidentialite incluse ; livraison post-bascule DNS)
 
 ## v0.4 — Agent Strava (§7 des specs)
 
