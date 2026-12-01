@@ -1,7 +1,7 @@
 
 # Spécifications — Refonte de cheminsetfontaines.fr
 
-**Version** : 1.2 · **Date** : 25/11/2026
+**Version** : 1.13 · **Date** : 1/12/2026
 **Statut** : spécifications validées, chantier en cours d'exécution (l'état précis vit dans `docs/ROADMAP.md`) ; servira de gabarit pour les spécifications SylvaGreen Management.
 
 **Journal des versions** :
@@ -19,6 +19,8 @@
 - **v1.10** (30/11/2026) : **internalisation des archives Mailchimp livrée** (reco A actée par Olivier) : les deux anciens numéros référencés par un lien d'archive Mailchimp (externalUrl) peuvent être recréés EN INTERNE — le numéro d'août 2026 est reconstruit en blocs depuis l'export HTML Mailchimp fourni (édito, 6 itinéraires des fêtes de village avec communes/titres/slugs du nouveau site et vignettes auto-hébergées, texte du bureau, adhésion) aux côtés du modèle septembre existant ; action « Internaliser » dans /admin/newsletters (choix du modèle, confirmation, statut « archivée », externalUrl retiré) ; **nouvelle page d'archive publique `/fr/newsletters/<slug>`** rendue par le moteur d'e-mail (garde : numéros envoyés/archivés avec blocs uniquement) ; le bouton « Lire la newsletter » de fr/newsletters pointe vers cette page dès qu'un numéro n'a plus de lien externe. **Le compte Mailchimp peut être fermé sans lien mort.** Aucun changement de schéma, zéro dépendance. **Correctif du soir (retour d'Olivier)** : un numéro internalisé (statut archivée SANS envoi réel, `sentAt` null) reste **modifiable dans l'éditeur** (la garde « déjà envoyé » ne s'applique qu'aux numéros réellement envoyés), et le bouton « Internaliser » reste disponible sur ces numéros pour **ré-injecter** les blocs du modèle choisi (mauvais modèle, retouche complète) ; les blocs injectés pointent sur les fiches du NOUVEAU site et se déplacent dans le canvas WYSIWYG.
 - **v1.11** (30/11/2026) : **N4 « envoi de masse » livrée** (§9.2/§9.7, D1) : action `sendNewsletterToSubscribers` + panneau « Envoi réel » dans l'éditeur — gardes serveur : statut « prêt », test d'envoi ÉMIS (`testedAt`) ET sur la version COURANTE des blocs (`testedBlocksHash` === empreinte courante, toute modification invalide), SMTP configuré ; destinataires = souscripteurs `subscribed` ; **rendu du numéro UNE SEULE FOIS** avec jeton de désinscription paramétrique remplacé par destinataire (lien individuel `unsubToken`, généré au besoin) ; **envoi par lots de 10 avec budget temps (~45 s) et REPRISE** : les lignes `EmailOutbox` kind `newsletter` sent/skipped marquent les destinataires déjà traités, le panneau client RELANCE automatiquement l'action tant qu'il reste des destinataires (pas de cron en Vercel Hobby ; `maxDuration = 300` sur la page, ramené au plafond du plan) ; en-têtes `List-Unsubscribe` (URL individuelle) + `List-Unsubscribe-Post: One-Click` ; un échec SMTP individuel n'interrompt pas la tournée ; finalisation : statut `valide_envoyee` + `sentAt` + `recipientCount`, entrée automatique dans l'archive publique fr/newsletters ; suppression du numéro interdite dès que l'envoi a commencé ; `lastEmailAt` rafraîchi par destinataire. **DNS SPF/DKIM/DMARC Gandi = opération bureau** (runbook docs/DEPLOIEMENT.md §4 : variables SMTP Vercel, SPF `include:_mailcust.gandi.net ~all`, DKIM par interrupteur Gandi, DMARC `p=none` + rua, validation mail-tester ≥ 8/10 via l'envoi de test). Aucun changement de schéma, zéro dépendance.
 - **v1.12** (1/12/2026) : **mentions légales + politique de confidentialité livrées** (n° RNA fourni par Olivier : **W192001539**, création de l'association le 5 mars 2026, éditeur = association seule sans nom de président) : pages publiques `fr/mentions-legales` (état déclaratif, hébergement Vercel + base Neon UE + domaine/messagerie Gandi, attribution cartographique © MapTiler · © OpenStreetMap, propriété intellectuelle) et `fr/confidentialite` (responsable de traitement, données et finalités réelles du site — contact, newsletter double opt-in, adhésion, dons —, durées de conservation, destinataires et sous-traitants, cookies : aucun cookie publicitaire ni mesure d'audience côté visiteurs, droits + réclamation CNIL) ; styles partagés `app/fr/legal.css` (gabarit page Dons + cartes teintées, tokens de la charte, **globals.css non touché**) ; `rnaNumber`/`creationDate` ajoutés à `SITE` (lib/site.ts), liens « Mentions légales » et « Confidentialité » dans le FOOTER uniquement (navigation Framer intacte), entrées sitemap. Aucun changement de schéma, zéro dépendance npm.
+
+- **v1.13** (1/12/2026) : **Analytics légère — spec §14** : mesure d'audience **exemptée de consentement** (art. 82 LIL, lignes directrices CNIL « Mesurer la fréquentation de vos sites web et de vos applications » : finalité strictement limitée à l'audience, pas de suivi global, statistiques anonymes, pas de recoupement ni transmission à des tiers ; information dans la politique de confidentialité ; conservation ≤ 25 mois) ; **recommandation D1 : Umami Cloud Hobby, région UE** (0 $/mois, 100 000 événements/mois, 1 site web, rétention 6 mois, région **à choisir à la création du compte, irréversible ensuite** ; sans cookie, DPA publié, données exportables ; volumétrie C&F 186 pages vues/mois = marge ×500) ; Plausible écarté en v1 (offre gérée payante ~39 $/mois, CE AGPL plus lourde à auto-héberger) ; **plan B : Umami auto-hébergé sur VPS (MIT, réutilise Neon)** si l'offre Cloud devient inacceptable — le code d'injection est identique, bascule = URL de script + id ; script posé **sur le site public FR uniquement** (jamais /admin, /api ni /en), DNT honoré ; dashboard admin par **iframe du dashboard partagé Umami** (share URL lecture seule, lien simple en repli) ; **la page /fr/confidentialite sera mise à jour dans la même brique** (la mention « aucun cookie publicitaire ni mesure d'audience côté visiteurs » devient fausse : remplacée par le paragraphe mesure d'audience exemptée, sous-traitant Umami ajouté aux destinataires) ; briques A1-A4, zéro dépendance npm, zéro changement de schéma ; **déploiement recommandé juste après la bascule DNS** (script calé sur le domaine réel). Décisions D1-D4 à acter par Olivier avant le code.
 
 ## 1. Objet, périmètre et sources
 
@@ -113,7 +115,7 @@ Autres sections : Skills, Performance, Versions (historique des déploiements), 
 | Newsletter | **v1.2 : développement 100 % interne** — envoi SMTP Gandi direct (Nodemailer) derrière un `MailService` abstrait, rendu React Email (voir §9.2). Brevo abandonné, reste un plan B relais SMTP en cas de délivrabilité insuffisante | Suppression du coût Mailchimp, souveraineté des données |
 | Dons | **Stripe Payment Link** intégré (voir §9.4) | Pas de secret en v1 |
 | Agent Strava | Job interne Next.js (cron/manuel) + génération de texte par modèle Mistral (voir §7) | GPX + DB = plus simple app-side ; le modèle n'est appelé que pour le texte |
-| Analytics | Umami ou Plausible CE auto-hébergé | RGPD, sans consentement pour mesure d'audience |
+| Analytics | **Umami Cloud Hobby (région UE)** — spec §14 ; plan B documenté : Umami auto-hébergé sur VPS (Plausible écarté en v1) | RGPD : mesure d'audience exemptée de consentement (art. 82 LIL), sans cookie, sans bandeau |
 | Hébergement | **Acté le 24/11/2026 (Q7 clo)** : Vercel (plan Hobby) pour le site + PostgreSQL géré Neon (AWS eu-central-1, Frankfurt) ; le domaine cheminsetfontaines.fr ET la messagerie contact@ restent chez Gandi, seule la zone DNS web changera (**à la toute fin du chantier**) | Simplicité, CI/CD natif, UE, gratuit |
 | Repo | GitHub via le connecteur GitHub App | Pattern validé |
 
@@ -357,7 +359,7 @@ Pipeline en 5 étapes :
 | CMS > Fields (schéma en clic) | **Sans objet en v1** : schéma Prisma versionné dans le repo | Évolution = migration codée, traçée git (choix assumé) |
 | CMS > Plugins (CSV Import/Export) | Import/export CSV natif par collection | L'export CSV est le mécanisme de sauvegarde du bureau ; l'import initial viendra des CSV Framer si export réussi |
 | Localization | i18n par fichiers (/fr, /en) ; contenu collections FR en v1 | Le champ `Language` de Subscribers anticipe l'EN |
-| Analytics | Dashboard Umami/Plausible intégré | Périodes, referrers, top pages, géo, devices |
+| Analytics | Dashboard partagé Umami en iframe dans /admin (spec §14, lien simple en repli) | Périodes, referrers, top pages, géo, devices |
 | Settings > Forms | Boîte de réception des soumissions contact + notification e-mail | RGPD : purge périodique |
 | Settings > Hosting (Headers, Redirects, Firewall, Files) | `next.config` : headers de sécurité (HSTS, CSP), redirections 301, GPX avec `Content-Disposition` + `application/gpx+xml` | ~~Relever les redirections Framer existantes avant bascule (Q8)~~ **Q8 résolu le 22/11/2026 : aucune redirection Framer (page vide)** |
 | Settings > Versions | CI/CD GitHub Actions + reprise sur tag | |
@@ -592,7 +594,7 @@ Notes : [album photo à reprendre, particularités]
 3. **N4 — envoi de masse + reprise** : worker d'envoi par lots (`maxDuration` 300 s, reprise), bouton Envoyer exigeant un test à jour (`testedAt` + `testedBlocksHash` égal à la version courante), **DNS SPF/DKIM/DMARC chez Gandi** (validation mail-tester ≥ 8/10) ; cadrer l'automatisation des envois/relances (pas de cron en Vercel Hobby).
 4. **N5 — réseaux sociaux assistés v1** : texte + image vers Meta Business Suite (API Graph = extension v2 non cadrée).
 5. **Bascule DNS Gandi du site** (A + www CNAME, sans toucher MX ni SPF/DKIM) : **à LA TOUTE FIN du chantier**, comme acté, puis checklist post-déploiement (robots/sitemap, 301 slugs, restriction Origins MapTiler).
-6. Résiduels : analytics légère, ~~mentions légales/RGPD~~ (livrées le 1/12, v1.12), import/export CSV génériques par collection.
+6. Résiduels : ~~analytics légère~~ (spec §14 rédigée le 1/12, v1.13 : Umami Cloud UE recommandé, livraison post-bascule DNS), ~~mentions légales/RGPD~~ (livrées le 1/12, v1.12), import/export CSV génériques par collection.
 7. **v0.4 — agent Strava** (§7) : attend le ZIP d'export Strava (`06_Strava/export/`) ; **carte SVG** (§9.3) : toujours non essentielle (non publiée sur l'original).
 8. Génération des spécifications **SylvaGreen Management** sur le même gabarit (après clôture C&F, séquencement acté du 20/11/2026).
 
@@ -647,3 +649,69 @@ Les GPX enregistrés en randonnée contiennent ~5 % de points erronés (hésitat
 ---
 
 *Document de travail — repo GitHub `olivierpellegrin-ops/cheminsetfontaines`, branche `main`, dossier `docs/specs.md`.*
+---
+
+## 14. Analytics légère — mesure d'audience exemptée de consentement (v1.0 du 1/12/2026)
+
+*Source de vérité : canvas « chemins-fontaines-specs ». Complète les décisions §3.5 (relevé Framer), §4 (ligne Analytics) et §8 (écran Analytics du back office). Décisions D1-D4 à acter par Olivier avant le code.*
+
+### 14.1 Contexte et besoin
+
+- Volumétrie constatée chez Framer (§3.5) : **74 visiteurs uniques, 186 pages vues sur un mois, 66 % mobile**. L'objectif est une mesure d'audience légère, sans entrepôt de données, répondant aux questions du bureau : combien de visiteurs, quelles pages, d'où viennent-ils, mobile ou ordinateur.
+- La page de confidentialité (v1.12) indique aujourd'hui « aucun cookie publicitaire ni mesure d'audience côté visiteurs » : cette phrase devient fausse dès la pose du script → **la mise à jour de la page est livrée dans la même brique**, jamais après coup.
+- Positionnement dans le chantier : bloc **non bloquant, recommandé juste après la bascule DNS** — le script mesure le domaine réel www.cheminsetfontaines.fr ; le déployer avant la bascule compterait le domaine vercel.app (stats diluées, réinitialisation à prévoir au moment de la bascule).
+
+### 14.2 Cadre RGPD : exemption de consentement (CNIL)
+
+La mesure d'audience est **exemptée de consentement** (art. 82 de la loi Informatique et Libertés, lignes directrices CNIL « Mesurer la fréquentation de vos sites web et de vos applications ») à condition que le traitement :
+
+- ait une finalité **strictement limitée à la mesure de l'audience du site**, pour le compte exclusif de l'éditeur ;
+- **ne permette pas le suivi global de la navigation** de la personne sur d'autres sites ou applications ;
+- produise **des données statistiques anonymes** uniquement ;
+- **ne recoupe pas les données avec d'autres traitements** et ne les transmette pas à des tiers.
+
+Recommandations CNIL appliquées : information des visiteurs via la politique de confidentialité ; durée de vie du traceur ≤ 13 mois sans prorogation ; conservation des données ≤ 25 mois. **Umami ne dépose aucun cookie** (visiteur unique identifié par un hash éphémère IP + user-agent) et ne réutilise pas les données pour son propre compte (engagement à confirmer dans sa politique de traitement — condition CNIL de l'exemption) : la brique tient donc **sans bandeau de consentement**, conformément à la ligne Analytics du §4.
+
+### 14.3 Umami ou Plausible — comparatif et recommandation
+
+| Critère | **Umami** (recommandé) | Plausible |
+|---|---|---|
+| Licence | MIT (usage libre, modification autorisée) | AGPL v3 ; « Community Edition » aux fonctionnalités bridées |
+| Stack auto-hébergé | Node.js + PostgreSQL (peut réutiliser la base Neon existante) | Elixir + ClickHouse + Postgres, conteneurs plus lourds |
+| Offre gérée gratuite | **Umami Cloud Hobby : 0 $/mois, 100 000 événements/mois, 1 site web, rétention 6 mois** ; **région UE sélectionnable à la création du compte (irréversible ensuite : choisir EU dès l'inscription)** | Aucune (offre gérée payante ~39 $/mois) |
+| Volumétrie C&F | 186 pages vues/mois = marge ×500 sur le plan gratuit | Idem, mais plan géré payant |
+| RGPD | Sans cookie, sans bandeau, DPA publié, données exportables | Idem |
+| Intégration back-office | Dashboard partageable par URL publique (lecture seule) + embed iframe | Équivalent |
+
+**D1 (recommandation) : Umami Cloud Hobby, région UE.** Plan gratuit largement suffisant, zéro opération d'infrastructure — l'auto-hébergement exigerait un VPS payant (~5 €/mois, Vercel Hobby ne fait pas tourner un service toujours actif) et Plausible CE est encore plus lourd à opérer. **Plan B documenté** : Umami auto-hébergé sur un VPS (MIT, réutilise Neon) si l'offre Cloud devenait inacceptable (localisation des données, revente, limites). Le code d'injection (§14.5) est identique dans les deux cas : basculer Cloud → auto-hébergé ne touche qu'une URL de script et un identifiant.
+
+### 14.4 Périmètre mesuré
+
+- **Site public FR uniquement** : script posé dans le layout public ; **jamais sur `/admin`, `/api` ni les pages `/en`** (squelette). Pas de filtrage côté serveur nécessaire : la pose dans le seul layout public suffit.
+- Événements : pages vues (automatique). Pas d'événement personnalisé en v1 (clics GPX, albums = extension v2 possible, dans la même exemption tant que les données restent anonymes et non recoupées).
+- **Do Not Track** : Umami honore DNT si le réglage est activé sur le site → activer (cohérent avec l'esprit de l'exemption).
+- Une seule « website » Umami = le site cheminsetfontaines.fr ; le domaine apex et les éventuels accès vercel.app résiduels comptent dans le même site (répartition par hostname visible dans Umami, pas de doublon de compte).
+
+### 14.5 Briques de livraison
+
+| Brique | Contenu | Effort |
+|---|---|---|
+| **A1** | Compte Umami Cloud (**région EU dès la création**), création du site, récupération du snippet (URL de script + `data-website-id`), réglages : DNT activé, dashboard partagé créé | bureau (Olivier) |
+| **A2** | Composant `components/Analytics.tsx` : `<script async defer src=… data-website-id=…>` posé dans le layout public FR ; URL + id passés par variables d'environnement (valeurs **publiques par nature, pas des secrets**) ; recette : événements visibles en temps réel dans Umami | petit |
+| **A3** | Back office : carte « Statistiques » sur le dashboard `/admin` ou onglet dédié, **iframe du dashboard partagé Umami (share URL, lecture seule, sans accès au compte)** — v1 : lien « Ouvrir les statistiques » si le framing de l'offre Cloud l'interdit | petit |
+| **A4** | **Mise à jour de `/fr/confidentialite`** : remplacer « aucun … mesure d'audience » par le paragraphe mesure d'audience exemptée (outil, données collectées : pages vues, référent, appareil, pays ; absence de cookie ; finalité strictement audience ; conservation 6 mois chez Umami, sous le plafond CNIL de 25 mois ; droit d'opposition via DNT) ; **ajouter Umami aux sous-traitants** de la liste des destinataires | petit |
+
+Aucune nouvelle dépendance npm, aucun changement de schéma Prisma, aucun impact build : la brique est purement additive.
+
+### 14.6 Décisions à acter avant le code
+
+- **D1 — offre** : Umami Cloud Hobby UE (recommandé) vs Umami auto-hébergé sur VPS.
+- **D2 — moment du déploiement** : juste après la bascule DNS (recommandé, le script mesure le domaine réel) vs immédiatement sur vercel.app (stats diluées, réinitialisation à prévoir).
+- **D3 — intégration admin** : iframe du dashboard partagé (recommandé si le framing l'autorise) vs simple lien externe.
+- **D4 — transparence publique** : publier ou non un lien « Statistiques de fréquentation » vers le dashboard partagé sur le site public — recommandé : non en v1 (dashboard interne au bureau).
+
+### 14.7 Recette
+
+1. Après A2 : visiter 2-3 pages en navigation privée → pages vues visibles en temps réel dans Umami ; **rien sur /admin ni /api**.
+2. Le site reste **sans bandeau de consentement** et la page confidentialité décrit la mesure d'audience exemptée.
+3. Après la bascule DNS : stats collectées sur le hostname www.cheminsetfontaines.fr, pas de pic anormal lié aux previews Vercel (vérifier la répartition par hostname).
