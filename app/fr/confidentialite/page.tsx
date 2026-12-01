@@ -17,10 +17,11 @@ export const metadata: Metadata = {
  * - newsletter : e-mail, prénom/nom, double opt-in, désinscription
  *   en un clic (N1) ;
  * - adhésion : identité, e-mail, cases de consentement (N2) ;
- * - aucun cookie publicitaire ni mesure d'audience côté visiteurs ;
+ * - mesure d'audience exemptée de consentement (Umami, sans cookie,
+ *   specs §14, exemption art. 82 LIL) ;
  * - sous-traitants : Vercel (hébergement, États-Unis), Neon (base,
  *   UE), Gandi (domaine et messagerie, France), MapTiler (cartes),
- *   Stripe (paiement des dons).
+ *   Stripe (paiement des dons), Umami (mesure d'audience, UE).
  */
 export default function ConfidentialitePage() {
   return (
@@ -111,18 +112,29 @@ export default function ConfidentialitePage() {
           prestataires agissant comme sous-traitants : Vercel
           (hébergement du site, États-Unis), Neon (base de données,
           Francfort, Union européenne), Gandi (nom de domaine et messagerie,
-          France), MapTiler (fonds de cartes) et Stripe (paiement des dons).
-          Aucune donnée n&apos;est vendue, louée ou partagée avec des tiers
+          France), MapTiler (fonds de cartes), Stripe (paiement des dons)
+          et Umami (mesure d&apos;audience, Union européenne). Aucune donnée
+          n&apos;est vendue, louée ou partagée avec des tiers
           à des fins commerciales ou publicitaires.
         </p>
       </div>
 
       <div className="legal-card">
-        <h2 className="legal-card-title">Cookies</h2>
+        <h2 className="legal-card-title">Cookies et mesure d&apos;audience</h2>
         <p>
-          Le site ne dépose aucun cookie publicitaire ni aucune mesure
-          d&apos;audience chez les visiteurs. Seuls des cookies techniques
-          de session, strictement nécessaires, sont utilisés pour la zone
+          Le site ne dépose aucun cookie publicitaire. Il utilise un outil
+          de mesure d&apos;audience, Umami, qui bénéficie de l&apos;exemption
+          de consentement prévue par l&apos;article 82 de la loi Informatique
+          et Libertés : la mesure est strictement limitée à l&apos;audience
+          du site, produit des statistiques anonymes (pages vues, pages
+          consultées, site référent, type d&apos;appareil, pays), ne suit
+          pas votre navigation sur d&apos;autres sites et n&apos;est
+          recoupée avec aucune autre donnée. Umami ne dépose aucun cookie :
+          les données sont conservées six mois au maximum et ne servent
+          qu&apos;à produire ces statistiques. Pour vous y opposer,
+          activez le réglage « Do Not Track » de votre navigateur, que
+          l&apos;outil respecte. Seuls des cookies techniques de session,
+          strictement nécessaires, sont utilisés pour la zone
           d&apos;administration réservée aux membres du bureau.
         </p>
       </div>

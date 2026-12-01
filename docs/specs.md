@@ -22,6 +22,8 @@
 
 - **v1.13** (1/12/2026) : **Analytics légère — spec §14** : mesure d'audience **exemptée de consentement** (art. 82 LIL, lignes directrices CNIL « Mesurer la fréquentation de vos sites web et de vos applications » : finalité strictement limitée à l'audience, pas de suivi global, statistiques anonymes, pas de recoupement ni transmission à des tiers ; information dans la politique de confidentialité ; conservation ≤ 25 mois) ; **recommandation D1 : Umami Cloud Hobby, région UE** (0 $/mois, 100 000 événements/mois, 1 site web, rétention 6 mois, région **à choisir à la création du compte, irréversible ensuite** ; sans cookie, DPA publié, données exportables ; volumétrie C&F 186 pages vues/mois = marge ×500) ; Plausible écarté en v1 (offre gérée payante ~39 $/mois, CE AGPL plus lourde à auto-héberger) ; **plan B : Umami auto-hébergé sur VPS (MIT, réutilise Neon)** si l'offre Cloud devient inacceptable — le code d'injection est identique, bascule = URL de script + id ; script posé **sur le site public FR uniquement** (jamais /admin, /api ni /en), DNT honoré ; dashboard admin par **iframe du dashboard partagé Umami** (share URL lecture seule, lien simple en repli) ; **la page /fr/confidentialite sera mise à jour dans la même brique** (la mention « aucun cookie publicitaire ni mesure d'audience côté visiteurs » devient fausse : remplacée par le paragraphe mesure d'audience exemptée, sous-traitant Umami ajouté aux destinataires) ; briques A1-A4, zéro dépendance npm, zéro changement de schéma ; **déploiement recommandé juste après la bascule DNS** (script calé sur le domaine réel). Décisions D1-D4 à acter par Olivier avant le code.
 
+- **v1.14** (1/12/2026) : **Analytics légère LIVRÉE (§14, briques A2-A4)** après acte des décisions D1-D4 par Olivier le 1/12 (D1 : Umami Cloud Hobby région UE ; D2 : déploiement immédiat sur le domaine réel, la bascule DNS étant validée ; D3 : lien simple dans l'admin, pas d'iframe ; D4 : aucun lien public au dashboard) : composant `components/Analytics.tsx` (script Umami `async defer`, ne rend RIEN tant que `NEXT_PUBLIC_UMAMI_URL`/`NEXT_PUBLIC_UMAMI_ID` ne sont pas posées → site strictement inchangé jusqu'à l'étape bureau A1) posé dans le layout public FR uniquement (jamais /admin, /api, /en) ; lien « Statistiques de fréquentation du site (Umami) → » sur le dashboard /admin (variable serveur `UMAMI_SHARE_URL`, lecture seule, masqué si absente) ; **page /fr/confidentialite mise à jour dans la même brique (A4)** : paragraphe « Cookies et mesure d'audience » (exemption art. 82 LIL, statistiques anonymes, sans cookie, conservation 6 mois, opposition via Do Not Track) + Umami (Union européenne) ajouté aux sous-traitants ; `.env.example` + `docs/SECRETS.md` documentent les variables (**publiques par nature**) ; A1 (compte Umami Cloud région UE, réglage DNT du site, variables Vercel) reste une opération bureau. Zéro dépendance npm, zéro changement de schéma.
+
 ## 1. Objet, périmètre et sources
 
 ### 1.1 Objet
@@ -359,7 +361,7 @@ Pipeline en 5 étapes :
 | CMS > Fields (schéma en clic) | **Sans objet en v1** : schéma Prisma versionné dans le repo | Évolution = migration codée, traçée git (choix assumé) |
 | CMS > Plugins (CSV Import/Export) | Import/export CSV natif par collection | L'export CSV est le mécanisme de sauvegarde du bureau ; l'import initial viendra des CSV Framer si export réussi |
 | Localization | i18n par fichiers (/fr, /en) ; contenu collections FR en v1 | Le champ `Language` de Subscribers anticipe l'EN |
-| Analytics | Dashboard partagé Umami en iframe dans /admin (spec §14, lien simple en repli) | Périodes, referrers, top pages, géo, devices |
+| Analytics | Lien vers le dashboard partagé Umami dans /admin (spec §14, D3 actée le 1/12) | Périodes, referrers, top pages, géo, devices |
 | Settings > Forms | Boîte de réception des soumissions contact + notification e-mail | RGPD : purge périodique |
 | Settings > Hosting (Headers, Redirects, Firewall, Files) | `next.config` : headers de sécurité (HSTS, CSP), redirections 301, GPX avec `Content-Disposition` + `application/gpx+xml` | ~~Relever les redirections Framer existantes avant bascule (Q8)~~ **Q8 résolu le 22/11/2026 : aucune redirection Framer (page vide)** |
 | Settings > Versions | CI/CD GitHub Actions + reprise sur tag | |
@@ -594,7 +596,7 @@ Notes : [album photo à reprendre, particularités]
 3. **N4 — envoi de masse + reprise** : worker d'envoi par lots (`maxDuration` 300 s, reprise), bouton Envoyer exigeant un test à jour (`testedAt` + `testedBlocksHash` égal à la version courante), **DNS SPF/DKIM/DMARC chez Gandi** (validation mail-tester ≥ 8/10) ; cadrer l'automatisation des envois/relances (pas de cron en Vercel Hobby).
 4. **N5 — réseaux sociaux assistés v1** : texte + image vers Meta Business Suite (API Graph = extension v2 non cadrée).
 5. **Bascule DNS Gandi du site** (A + www CNAME, sans toucher MX ni SPF/DKIM) : **à LA TOUTE FIN du chantier**, comme acté, puis checklist post-déploiement (robots/sitemap, 301 slugs, restriction Origins MapTiler).
-6. Résiduels : ~~analytics légère~~ (spec §14 rédigée le 1/12, v1.13 : Umami Cloud UE recommandé, livraison post-bascule DNS), ~~mentions légales/RGPD~~ (livrées le 1/12, v1.12), import/export CSV génériques par collection.
+6. Résiduels : ~~analytics légère~~ (spec §14, **livrée le 1/12, v1.14** — activation après A1 bureau), ~~mentions légales/RGPD~~ (livrées le 1/12, v1.12), import/export CSV génériques par collection.
 7. **v0.4 — agent Strava** (§7) : attend le ZIP d'export Strava (`06_Strava/export/`) ; **carte SVG** (§9.3) : toujours non essentielle (non publiée sur l'original).
 8. Génération des spécifications **SylvaGreen Management** sur le même gabarit (après clôture C&F, séquencement acté du 20/11/2026).
 
@@ -653,7 +655,7 @@ Les GPX enregistrés en randonnée contiennent ~5 % de points erronés (hésitat
 
 ## 14. Analytics légère — mesure d'audience exemptée de consentement (v1.0 du 1/12/2026)
 
-*Source de vérité : canvas « chemins-fontaines-specs ». Complète les décisions §3.5 (relevé Framer), §4 (ligne Analytics) et §8 (écran Analytics du back office). Décisions D1-D4 à acter par Olivier avant le code.*
+*Source de vérité : canvas « chemins-fontaines-specs ». Complète les décisions §3.5 (relevé Framer), §4 (ligne Analytics) et §8 (écran Analytics du back office). **Décisions D1-D4 actées par Olivier le 1/12/2026 : Umami Cloud région UE (D1), déploiement immédiat sur le domaine réel (D2), lien simple dans l'admin sans iframe (D3), aucun lien public au dashboard (D4).*
 
 ### 14.1 Contexte et besoin
 
@@ -698,17 +700,17 @@ Recommandations CNIL appliquées : information des visiteurs via la politique de
 |---|---|---|
 | **A1** | Compte Umami Cloud (**région EU dès la création**), création du site, récupération du snippet (URL de script + `data-website-id`), réglages : DNT activé, dashboard partagé créé | bureau (Olivier) |
 | **A2** | Composant `components/Analytics.tsx` : `<script async defer src=… data-website-id=…>` posé dans le layout public FR ; URL + id passés par variables d'environnement (valeurs **publiques par nature, pas des secrets**) ; recette : événements visibles en temps réel dans Umami | petit |
-| **A3** | Back office : carte « Statistiques » sur le dashboard `/admin` ou onglet dédié, **iframe du dashboard partagé Umami (share URL, lecture seule, sans accès au compte)** — v1 : lien « Ouvrir les statistiques » si le framing de l'offre Cloud l'interdit | petit |
+| **A3** | Back office : lien « Statistiques de fréquentation du site (Umami) → » sur le dashboard `/admin` vers le **dashboard partagé Umami (share URL, lecture seule, sans accès au compte)** — **D3 actée le 1/12 : lien simple, pas d'iframe** ; variable serveur `UMAMI_SHARE_URL`, masqué si absente | petit |
 | **A4** | **Mise à jour de `/fr/confidentialite`** : remplacer « aucun … mesure d'audience » par le paragraphe mesure d'audience exemptée (outil, données collectées : pages vues, référent, appareil, pays ; absence de cookie ; finalité strictement audience ; conservation 6 mois chez Umami, sous le plafond CNIL de 25 mois ; droit d'opposition via DNT) ; **ajouter Umami aux sous-traitants** de la liste des destinataires | petit |
 
 Aucune nouvelle dépendance npm, aucun changement de schéma Prisma, aucun impact build : la brique est purement additive.
 
-### 14.6 Décisions à acter avant le code
+### 14.6 Décisions (actées par Olivier le 1/12/2026)
 
-- **D1 — offre** : Umami Cloud Hobby UE (recommandé) vs Umami auto-hébergé sur VPS.
-- **D2 — moment du déploiement** : juste après la bascule DNS (recommandé, le script mesure le domaine réel) vs immédiatement sur vercel.app (stats diluées, réinitialisation à prévoir).
-- **D3 — intégration admin** : iframe du dashboard partagé (recommandé si le framing l'autorise) vs simple lien externe.
-- **D4 — transparence publique** : publier ou non un lien « Statistiques de fréquentation » vers le dashboard partagé sur le site public — recommandé : non en v1 (dashboard interne au bureau).
+- **D1 — offre** : **ACTÉE : Umami Cloud Hobby, région UE** (choisir EU à la création du compte ; plan B auto-hébergé VPS documenté en §14.3).
+- **D2 — moment du déploiement** : **ACTÉE : immédiat, sur le domaine réel** www.cheminsetfontaines.fr (la bascule DNS est validée depuis le 1/12).
+- **D3 — intégration admin** : **ACTÉE : lien simple** vers le dashboard partagé, pas d'iframe.
+- **D4 — transparence publique** : **ACTÉE : aucun lien public** vers le dashboard partagé (dashboard interne au bureau).
 
 ### 14.7 Recette
 
