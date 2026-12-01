@@ -861,6 +861,9 @@ img {
   line-height: 1.3em;
   color: var(--parchment);
   text-decoration: none;
+  /* nowrap : la colonne .footer__links est en width:min-content, sinon le
+     seul libellé en deux mots (« Mentions légales ») passe sur 2 lignes. */
+  white-space: nowrap;
   transition: color 0.2s cubic-bezier(0.44, 0, 0.56, 1);
 }
 
