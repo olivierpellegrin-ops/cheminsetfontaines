@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { disconnectStrava } from "@/app/actions/admin-traces";
 import { syncStrava } from "@/app/actions/admin-traces-sync";
+import { isCredentialRowReadable } from "@/lib/strava";
 import TraceBoard, { type TraceListData } from "./trace-board";
 import "./traces.css";
 
@@ -100,6 +101,13 @@ export default async function AdminTracesPage({
 
   const listPage = (raw: string | undefined, pages: number) =>
     Math.min(Math.max(1, Number(raw) || 1), pages);
+  // État dégradé : la ligne de jetons existe mais n'est plus déchiffrable
+  // (AUTH_SECRET différent — base déplacée, .env resynchronisé). On le détecte
+  // au chargement pour exiger la réinitialisation AVANT que les actions
+  // (synchro, transfert [>>]) n'échouent avec une erreur cryptique.
+  const credentialBroken = credential
+    ? !isCredentialRowReadable(credential.accessToken)
+    : false;
   const pagesOf = (total: number) => Math.max(1, Math.ceil(total / PAGE_SIZE));
   const selectedPages = pagesOf(selectedTotal);
   const bufferPages = pagesOf(bufferTotal);
@@ -195,12 +203,20 @@ export default async function AdminTracesPage({
         </Link>
         <span className="cf-traces__bar-status">
           {credential
-            ? `Connecté à Strava en tant que ${credential.athleteName}${
-                credential.lastSyncAt ? ` — dernière synchro : ${frDateTime(credential.lastSyncAt)}` : ""
-              }`
+            ? credentialBroken
+              ? "Connexion Strava illisible (clé de chiffrement modifiée) : réinitialisation requise"
+              : `Connecté à Strava en tant que ${credential.athleteName}${
+                  credential.lastSyncAt ? ` — dernière synchro : ${frDateTime(credential.lastSyncAt)}` : ""
+                }`
             : "Non connecté à Strava"}
         </span>
-        {credential ? (
+        {credentialBroken ? (
+          <form action={disconnectStrava}>
+            <button type="submit" className="cf-traces__bar-btn cf-traces__bar-btn--secondary">
+              Réinitialiser la connexion
+            </button>
+          </form>
+        ) : credential ? (
           <form action={disconnectStrava}>
             <button type="submit" className="cf-traces__bar-btn cf-traces__bar-btn--secondary">
               Déconnecter
@@ -211,7 +227,7 @@ export default async function AdminTracesPage({
             Connecter Strava
           </Link>
         )}
-        {credential ? (
+        {credential && !credentialBroken ? (
           <form action={syncStrava}>
             <button type="submit" className="cf-traces__bar-btn">
               Synchroniser maintenant
@@ -223,6 +239,15 @@ export default async function AdminTracesPage({
           </button>
         )}
       </div>
+
+      {credentialBroken ? (
+        <p className="cf-traces__flash cf-traces__flash--error">
+          Les jetons Strava en base ne peuvent plus être déchiffrés (clé de chiffrement
+          changée) : la synchronisation et le transfert [&gt;&gt;] échoueront. Clique sur
+          « Réinitialiser la connexion » (la ligne de jetons est supprimée), puis sur
+          « Connecter Strava » pour repartir sur une connexion propre.
+        </p>
+      ) : null}
 
       {shownFlash ? (
         <p className={`cf-traces__flash cf-traces__flash--${shownFlash.kind}`}>{shownFlash.text}</p>
@@ -246,7 +271,7 @@ export default async function AdminTracesPage({
         }}
         q={q}
         maptilerKey={process.env.MAPTILER_KEY ?? ""}
-        connected={Boolean(credential)}
+        connected={Boolean(credential) && !credentialBroken}
       />
     </section>
   );
