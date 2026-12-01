@@ -96,7 +96,7 @@
       re-cadrage (V1.1, 24-25/11)
 - [x] Export CSV adhérents/souscripteurs pour le bureau (Excel FR : `;` + BOM)
 - [ ] Import/export CSV génériques par collection
-- [x] Analytics légère (spec §14 : Umami Cloud Hobby UE, mesure d'audience exemptée de consentement — code livré le 1/12 : composant Analytics, lien dashboard admin, page confidentialité ; **activation après A1 bureau** : compte Umami région UE + variables d'env Vercel + réglage DNT)
+- [x] Analytics légère (spec §14 : Umami Cloud Hobby UE, mesure d'audience exemptée de consentement — code livré le 1/12 : composant Analytics, lien dashboard admin, page confidentialité ; **A1 FAIT le 1/12** : compte Umami région UE créé, variables d'env posées Vercel + .env local, DNT activé ; ce commit déclenche le redéploiement qui active le script)
 
 ## v0.4 — Agent Strava (§7 des specs)
 
