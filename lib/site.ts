@@ -28,6 +28,7 @@ export const NAV_LINKS = [
   { href: "/fr", label: "Accueil" },
   { href: "/fr/events", label: "Sorties" },
   { href: "/fr/routes", label: "Itinéraires" },
+  { href: "/fr/newsletters", label: "Newsletters" },
   { href: "/fr/dons", label: "Dons" },
   { href: "/fr/contact", label: "Contact" },
 ] as const;

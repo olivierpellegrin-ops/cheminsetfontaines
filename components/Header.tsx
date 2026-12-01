@@ -8,6 +8,14 @@ import { NAV_LINKS } from "@/lib/site";
 /**
  * Header reproduit du composant Framer « Association Layout » + Mobile
  * Navigation (menu hamburger, même liens, même libellés).
+ *
+ * Audit mobile du 30/11 (relevé HTTrack « Mobile Navigation ») :
+ * - titre « Chemins & Fontaines » dans la barre mobile ;
+ * - bouton en pastille ochre : burger OU croix ✕ selon l'état ;
+ * - liens Fira Sans 18/600 #f4f1e8, courant #fff, hover ochre ;
+ * - Newsletters au MILIEU du menu (NAV_LINKS seul, plus d'ajout en dur) ;
+ * - nav desktop SANS display:flex inline (le @media pilote l'affichage,
+ *   sinon double menu desktop + burger sur mobile depuis l'origine).
  */
 export default function Header() {
   const [open, setOpen] = useState(false);
@@ -17,27 +25,29 @@ export default function Header() {
     <header
       style={{
         /* Original Framer : position:relative (aucun sticky dans le CSS
-           HTTrack) — le menu défile avec la page. */
+           HTTrack) — le menu déroule avec la page. */
         position: "relative",
         background: "var(--forest)",
       }}
     >
-      {/* Barre Framer d'origine : pleine largeur, padding 18px 48px,
-          structure à 3 zones — logo (emplacement vide chez Framer),
-          liens CENTRÉS, FR/EN à droite (nav display:flex space-between). */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "18px 48px",
-        }}
-      >
+      {/* Barre Framer d'origine : pleine largeur, structure à 3 zones —
+          logo (emplacement vide chez Framer), liens CENTRÉS, FR/EN à
+          droite. Mobile : titre à gauche, pastille burger à droite. */}
+      <div className="header-bar">
         {/* Emplacement du logo Framer (ancre vide dans le HTML source) */}
-        <span aria-hidden style={{ width: 0 }} />
+        <span className="desktop-nav" aria-hidden style={{ width: 0 }} />
 
-        {/* Navigation desktop */}
-        <nav aria-label="Navigation principale" className="desktop-nav" style={{ display: "flex", alignItems: "center", gap: 18 }}>
+        {/* Titre mobile « Chemins & Fontaines » (barre du composant Framer
+            « Mobile Navigation ») */}
+        <span className="mobile-title">Chemins & Fontaines</span>
+
+        {/* Navigation desktop — PAS de display:flex inline : c'est le
+            @media .desktop-nav qui pilote l'affichage. */}
+        <nav
+          aria-label="Navigation principale"
+          className="desktop-nav"
+          style={{ alignItems: "center", gap: 18 }}
+        >
           {NAV_LINKS.map((l) => (
             <Link
               key={l.href}
@@ -51,28 +61,40 @@ export default function Header() {
               {l.label}
             </Link>
           ))}
-          <Link href="/fr/newsletters" style={{ fontSize: 18, fontWeight: 500, color: "#fff" }}>
-            Newsletters
-          </Link>
         </nav>
-        <span className="desktop-nav" style={{ fontSize: 18, fontWeight: 600, color: "rgba(255, 255, 255, 0.85)" }}>FR / EN</span>
+        <span
+          className="desktop-nav"
+          style={{ fontSize: 18, fontWeight: 600, color: "rgba(255, 255, 255, 0.85)" }}
+        >
+          FR / EN
+        </span>
 
-        {/* Bouton menu mobile */}
+        {/* Bouton menu mobile : pastille ochre, burger OU croix ✕ */}
         <button
           aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           className="mobile-toggle"
-          style={{ background: "none", border: "none", cursor: "pointer", padding: 8 }}
         >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden>
-            <path
-              d="M4 5h16M4 12h16M4 19h16"
-              stroke="#fff"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
+          {open ? (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path
+                d="M5 5l14 14M19 5L5 19"
+                stroke="var(--forest)"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+            </svg>
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path
+                d="M4 5h16M4 12h16M4 19h16"
+                stroke="var(--forest)"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          )}
         </button>
       </div>
 
@@ -80,15 +102,19 @@ export default function Header() {
       {open && (
         <nav
           aria-label="Navigation mobile"
-          style={{ borderTop: "1px solid rgba(255, 255, 255, 0.15)", background: "var(--forest)" }}
+          style={{
+            borderTop: "1px solid rgba(255, 255, 255, 0.15)",
+            background: "var(--forest)",
+          }}
         >
-          <div className="container" style={{ display: "flex", flexDirection: "column", padding: "12px 24px" }}>
-            {[...NAV_LINKS, { href: "/fr/newsletters", label: "Newsletters" }].map((l) => (
+          <div className="container mobile-menu">
+            {NAV_LINKS.map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
                 onClick={() => setOpen(false)}
-                style={{ padding: "12px 0", fontSize: 16, fontWeight: 500, color: "#fff" }}
+                className="mobile-menu-link"
+                data-current={pathname === l.href || undefined}
               >
                 {l.label}
               </Link>

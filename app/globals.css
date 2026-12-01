@@ -373,16 +373,77 @@ img {
   gap: 28px;
 }
 
-.mobile-toggle {
+/* Barre : 64px côté mobile (min-height, tolère le titre sur 2 lignes en
+   320px), padding Framer 18/48 côté desktop. */
+.header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 14px 18px;
+}
+
+/* Titre mobile « Chemins & Fontaines » : National Park blanc (relevé
+   HTTrack = 18px, agrandi à 30px, choix Olivier 30/11). */
+.mobile-title {
   display: block;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fff;
+}
+
+/* Bouton burger : pastille ochre 40×36 radius 8 aux traits verts ;
+   croix ✕ à l'ouverture (relevé HTTrack + captures smartphone). */
+.mobile-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 36px;
+  border: none;
+  border-radius: 8px;
+  background: var(--ochre);
+  cursor: pointer;
+  padding: 0;
+}
+
+/* Menu mobile : liens Fira Sans 18/600 #f4f1e8, courant #fff, hover
+   ochre (preset LUKGag5zG du relevé HTTrack). */
+.mobile-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 24px 24px;
+}
+
+.mobile-menu-link {
+  font-family: var(--font-body);
+  font-size: 18px;
+  font-weight: 600;
+  color: #f4f1e8;
+}
+
+.mobile-menu-link:hover {
+  color: var(--ochre);
+}
+
+.mobile-menu-link[data-current] {
+  color: #fff;
 }
 
 @media (min-width: 900px) {
   .desktop-nav {
     display: flex;
   }
-  .mobile-toggle {
+  .mobile-toggle,
+  .mobile-title {
     display: none;
+  }
+  .header-bar {
+    min-height: 0;
+    padding: 18px 48px;
   }
 }
 
