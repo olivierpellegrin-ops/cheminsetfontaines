@@ -165,6 +165,18 @@
       TOUTE FIN du chantier, comme acté**, puis checklist post-déploiement
       (robots/sitemap, 301 slugs, **restriction Origins MapTiler**)
 
+## Sécurité des dépendances (livré le 1/12)
+
+- [x] **Audit npm (25/11) traité** : maplibre-gl 5 → **6** (CRITIQUE XSS
+      contournement de DOM sanitize, corrigé 6.4.1+ ; v6 = ESM-only, import
+      namespace + `setWorkerUrl()` obligatoire sous bundler Next.js, WebGL2
+      requis) ; zod 3 → **4** (`invalid_type_error` → `error`, seule API
+      utilisée : `z.object`/`safeParse`/`issues`) ; prisma 6.2 → **6.9**
+      (`@prisma/config` ne dépend plus d'effect/deepmerge-ts) ;
+      override **postcss 8.5.34** (advisories build-time via next 15).
+      Recette : viewer GPX (aperçu + capture 1200×800) et éditeur de tracés
+      à re-tester après `npm install`.
+
 ## Décisions non bloquantes restantes
 
 - Q6/Q9 : années des 3 events brouillons à compléter à la publication
