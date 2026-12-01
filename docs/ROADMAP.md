@@ -80,7 +80,8 @@
       [ ] N5 réseaux sociaux assistés
 - [x] ~~Import abonnés Mailchimp~~ (25/11 : 39 `subscribed` importés sans
       re-opt-in — D4 —, 5 `cleaned` exclues ; libellés FR de l'export couverts)
-- [ ] Mentions légales/RGPD (n° RNA manquant), politique de confidentialité
+- [x] ~~Mentions légales/RGPD~~ (1/12 : RNA W192001539 + création 5/3/2026 —
+      pages fr/mentions-legales et fr/confidentialite, liens footer, sitemap)
 - [ ] Remplacer le lien Instagram générique par le vrai compte (s'il existe)
 
 ## v0.3 — Back office (livré)

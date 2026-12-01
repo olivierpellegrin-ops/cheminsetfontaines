@@ -19,6 +19,9 @@ export const SITE = {
   facebookUrl: "https://www.facebook.com/profile.php?id=61568993068777&locale=fr_FR",
   // Q17 : Stripe Payment Link (v1, aucun secret)
   stripeDonationUrl: "https://buy.stripe.com/5kQ8wR4X3bKNb8e5Z4bo402",
+  // Mentions légales / RGPD (page mentions-legales) — déclaratif association
+  rnaNumber: "W192001539",
+  creationDate: "5 mars 2026",
 } as const;
 
 export const NAV_LINKS = [
@@ -34,4 +37,6 @@ export const FOOTER_LINKS = [
   { href: "/fr/events", label: "Sorties" },
   { href: "/fr/newsletters", label: "Newsletters" },
   { href: "/fr/contact", label: "Contact" },
+  { href: "/fr/mentions-legales", label: "Mentions légales" },
+  { href: "/fr/confidentialite", label: "Confidentialité" },
 ] as const;
