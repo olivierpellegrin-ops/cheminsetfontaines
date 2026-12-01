@@ -4,8 +4,21 @@ import type { NextConfig } from "next";
  * Anciens slugs Framer (accentués / tirets multiples) -> slugs normalisés.
  * Décision Q2 (23/11/2026) : normalisation + redirections 301 systématiques
  * pour préserver le référencement. Q8 : aucune autre redirection Framer n'existe.
+ *
+ * CORRECTIF (1/12/2026) : le navigateur envoie le chemin POURCENT-ENCODÉ
+ * (é = %C3%A9), donc un `from` accentué ne matche jamais -> 404. On déclare
+ * chaque slug sous ses 2 formes : encodée (celle qui arrive réellement) et
+ * accentée (filet de sécurité si le chemin venait à être décodé).
  */
 const LEGACY_SLUGS: Array<{ from: string; to: string }> = [
+  {
+    from: "/fr/routes/afm-t%C3%A9l%C3%A9thon-2026---randonn%C3%A9e-12-kms",
+    to: "/fr/routes/afm-telethon-2026-randonnee-12-kms",
+  },
+  {
+    from: "/fr/routes/afm-t%C3%A9l%C3%A9thon-2026---randonn%C3%A9e-6-kms",
+    to: "/fr/routes/afm-telethon-2026-randonnee-6-kms",
+  },
   {
     from: "/fr/routes/afm-téléthon-2026---randonnée-12-kms",
     to: "/fr/routes/afm-telethon-2026-randonnee-12-kms",
