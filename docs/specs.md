@@ -1,7 +1,7 @@
 
 # Spécifications — Refonte de cheminsetfontaines.fr
 
-**Version** : 1.2 · **Date** : 25/11/2026
+**Version** : 1.13 · **Date** : 1/12/2026
 **Statut** : spécifications validées, chantier en cours d'exécution (l'état précis vit dans `docs/ROADMAP.md`) ; servira de gabarit pour les spécifications SylvaGreen Management.
 
 **Journal des versions** :
