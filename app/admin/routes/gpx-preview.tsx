@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { gpx } from "@mapbox/togeojson";
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
+// MapLibre v6 : bundle ESM-only + worker à déclarer explicitement pour les bundlers (Next.js)
+maplibregl.setWorkerUrl(
+  new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString()
+);
 import "maplibre-gl/dist/maplibre-gl.css";
 
 /**

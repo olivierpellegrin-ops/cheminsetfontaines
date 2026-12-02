@@ -26,11 +26,11 @@ const routeSchema = z.object({
   townshipLabel: z.string().trim().min(1, "Le libellé affiché est requis."),
   description: z.string().trim().min(10, "La description est requise (10 caractères minimum)."),
   distanceKm: z
-    .number({ invalid_type_error: "Distance invalide." })
+    .number({ error: "Distance invalide." })
     .positive("La distance doit être positive.")
     .nullable(),
   elevationGainM: z
-    .number({ invalid_type_error: "Dénivelé invalide." })
+    .number({ error: "Dénivelé invalide." })
     .int("Le dénivelé doit être un entier.")
     .nonnegative("Le dénivelé doit être positif.")
     .nullable(),
