@@ -1,7 +1,7 @@
 
 # Spécifications — Refonte de cheminsetfontaines.fr
 
-**Version** : 1.13 · **Date** : 1/12/2026
+**Version** : 1.15 · **Date** : 2/12/2026
 **Statut** : spécifications validées, chantier en cours d'exécution (l'état précis vit dans `docs/ROADMAP.md`) ; servira de gabarit pour les spécifications SylvaGreen Management.
 
 **Journal des versions** :
@@ -23,6 +23,7 @@
 - **v1.13** (1/12/2026) : **Analytics légère — spec §14** : mesure d'audience **exemptée de consentement** (art. 82 LIL, lignes directrices CNIL « Mesurer la fréquentation de vos sites web et de vos applications » : finalité strictement limitée à l'audience, pas de suivi global, statistiques anonymes, pas de recoupement ni transmission à des tiers ; information dans la politique de confidentialité ; conservation ≤ 25 mois) ; **recommandation D1 : Umami Cloud Hobby, région UE** (0 $/mois, 100 000 événements/mois, 1 site web, rétention 6 mois, région **à choisir à la création du compte, irréversible ensuite** ; sans cookie, DPA publié, données exportables ; volumétrie C&F 186 pages vues/mois = marge ×500) ; Plausible écarté en v1 (offre gérée payante ~39 $/mois, CE AGPL plus lourde à auto-héberger) ; **plan B : Umami auto-hébergé sur VPS (MIT, réutilise Neon)** si l'offre Cloud devient inacceptable — le code d'injection est identique, bascule = URL de script + id ; script posé **sur le site public FR uniquement** (jamais /admin, /api ni /en), DNT honoré ; dashboard admin par **iframe du dashboard partagé Umami** (share URL lecture seule, lien simple en repli) ; **la page /fr/confidentialite sera mise à jour dans la même brique** (la mention « aucun cookie publicitaire ni mesure d'audience côté visiteurs » devient fausse : remplacée par le paragraphe mesure d'audience exemptée, sous-traitant Umami ajouté aux destinataires) ; briques A1-A4, zéro dépendance npm, zéro changement de schéma ; **déploiement recommandé juste après la bascule DNS** (script calé sur le domaine réel). Décisions D1-D4 à acter par Olivier avant le code.
 
 - **v1.14** (1/12/2026) : **Analytics légère LIVRÉE (§14, briques A2-A4)** après acte des décisions D1-D4 par Olivier le 1/12 (D1 : Umami Cloud Hobby région UE ; D2 : déploiement immédiat sur le domaine réel, la bascule DNS étant validée ; D3 : lien simple dans l'admin, pas d'iframe ; D4 : aucun lien public au dashboard) : composant `components/Analytics.tsx` (script Umami `async defer`, ne rend RIEN tant que `NEXT_PUBLIC_UMAMI_URL`/`NEXT_PUBLIC_UMAMI_ID` ne sont pas posées → site strictement inchangé jusqu'à l'étape bureau A1) posé dans le layout public FR uniquement (jamais /admin, /api, /en) ; lien « Statistiques de fréquentation du site (Umami) → » sur le dashboard /admin (variable serveur `UMAMI_SHARE_URL`, lecture seule, masqué si absente) ; **page /fr/confidentialite mise à jour dans la même brique (A4)** : paragraphe « Cookies et mesure d'audience » (exemption art. 82 LIL, statistiques anonymes, sans cookie, conservation 6 mois, opposition via Do Not Track) + Umami (Union européenne) ajouté aux sous-traitants ; `.env.example` + `docs/SECRETS.md` documentent les variables (**publiques par nature**) ; A1 (compte Umami Cloud région UE, réglage DNT du site, variables Vercel) reste une opération bureau. Zéro dépendance npm, zéro changement de schéma.
+- **v1.15** (2/12/2026) : **Sécurité des dépendances LIVRÉE + état dégradé Strava (spec §15)** : maplibre-gl 5.24.1 → **6.20.0** (CRITIQUE XSS par contournement de DOM.sanitize, corrigé 6.4.1+ ; v6 = ESM-only, import namespace + `setWorkerUrl()` obligatoire sous bundler, WebGL2 requis) ; zod 3.24 → **4.6.7** (paramètre `error` remplaçant `invalid_type_error`, seule API utilisée inchangée) ; prisma → **6.19.3** ; **override postcss ^8.5.34** (4 advisories build-time via next 15) ; **résiduel accepté** : deepmerge-ts 7.1.5 + effect 3.21.0 (high) tirés par `@prisma/config` — **outillage CLI Prisma uniquement, jamais au runtime** (vérifié par requête bulk advisory sur le lock main du 2/12) ; règle pérenne actée par Olivier : **un état dégradé détecté doit guider/exiger sa réparation, jamais afficher une erreur cryptique** — appliqué à la connexion Strava (jetons AES-256-GCM indéchiffrables quand AUTH_SECRET change : bandeau « Connexion Strava illisible », bouton « Réinitialiser la connexion », synchro désactivée, message d'action explicite).
 
 ## 1. Objet, périmètre et sources
 
@@ -717,3 +718,29 @@ Aucune nouvelle dépendance npm, aucun changement de schéma Prisma, aucun impac
 1. Après A2 : visiter 2-3 pages en navigation privée → pages vues visibles en temps réel dans Umami ; **rien sur /admin ni /api**.
 2. Le site reste **sans bandeau de consentement** et la page confidentialité décrit la mesure d'audience exemptée.
 3. Après la bascule DNS : stats collectées sur le hostname www.cheminsetfontaines.fr, pas de pic anormal lié aux previews Vercel (vérifier la répartition par hostname).
+
+
+---
+
+## 15. Sécurité des dépendances et état dégradé Strava (v1.0 du 2/12/2026)
+
+### 15.1 Audit npm et traitement (livrés le 2/12, PR #57)
+
+- **Audit du 25/11** : 8 vulnérabilités (1 critique, 6 high, 1 moderate) préexistantes sur main, aucune introduite par le chantier mail.
+- **Traité** : maplibre-gl 5.24.1 → 6.20.0 (XSS **critique** par contournement de DOM.sanitize, corrigé 6.4.1+), zod 3 → 4.6.7, prisma 6.2 → 6.19.3, override postcss ^8.5.34. Parité md5 par tarball épinglé, CI verte, prod vérifiée.
+- **Résiduel accepté** : deepmerge-ts 7.1.5 (<8.0.0, stack exhaustion) et effect 3.21.0 (<=3.22.0, ReDoS), high, tirés par `@prisma/config` 6.19.3 : **outillage CLI Prisma (machine de dev + runner CI), jamais embarqué dans le runtime servi par Vercel**. Options écartées : overrides npm (risque de casser le CLI sur des majors internes), Prisma 7 (migration breaking qui garde de toute façon un effect vulnérable). **Condition de re-levée** : à chaque bump Prisma, re-vérifier par requête bulk advisory sur le lock ; si une version de `@prisma/config` remonte effect ≥3.22.1 / deepmerge-ts ≥8, le résiduel tombe.
+
+### 15.2 Règles durables (à répliquer dans SylvaGreen Management)
+
+- **MapLibre GL JS v6** : distribution ESM-only → `import * as maplibregl from "maplibre-gl"` (l'import default n'existe plus) + **`setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url))` obligatoire sous bundler** (pattern officiel Next.js, les deux modes Turbopack/webpack) ; WebGL2 requis (le constructeur jette `GPUInitializationError` : le try/catch avec bandeau reste la norme) ; toujours brancher `map.on("error")`.
+- **zod v4** : `invalid_type_error`/`required_error` remplacés par le paramètre unifié `error` ; les messages en shorthand (`.min(3, "...")`), `safeParse`, `issues` sont inchangés.
+- **overrides npm** : fonctionnent avec `npm ci` (postcss ^8.5.34 aux côtés de l'override nodemailer) ; documenter tout override dans le package.json et le journal.
+- **Lock** : jamais poussé par le connecteur GitHub ; `npm install` + commit lock par le bureau (CI rouge attendue à l'étape `npm ci` tant que le lock manque, issue auto-fermée ensuite).
+- **Vérification sécurité** : requête bulk des advisories du registre npm sur le lock (méthode du 25/11), pas le seul `npm audit` qui compte en doublons.
+
+### 15.3 État dégradé « jetons chiffrés illisibles » (Strava, PR #58)
+
+- **Incident du 1/12** : AUTH_SECRET différent de celui qui a chiffré les jetons Strava (AES-256-GCM dérivé d'AUTH_SECRET) → `decipher.final()` échoue avec l'erreur brute « Unsupported state or unable to authenticate data » alors que la page Tracés affichait « Connecté à Strava ».
+- **Exigence d'Olivier (règle pérenne)** : un état dégradé détecté doit guider, voire exiger, sa réparation ; jamais laisser l'utilisateur avec une erreur cryptique sans chemin de sortie.
+- **Livré** : `StravaCredentialUnreadableError` (message explicite jeté par `loadCredential()` → hérité par toutes les actions), sonde `isCredentialRowReadable()` au chargement de `/admin/traces` (bandeau explicatif, bouton « Réinitialiser la connexion », « Synchroniser maintenant » désactivé), réparation = suppression de la ligne + reconnexion OAuth.
+- **Règle transverse** : toute donnée chiffrée au repos, liée à un secret d'installation (AUTH_SECRET), est INTIMEMENT liée à cette installation ; tout déplacement de base entre machines/environnements casse le déchiffrement par conception. **Toute brique « secrets chiffrés en base » embarque sa sonde de lisibilité et son chemin de réparation guidé dès la v1.**

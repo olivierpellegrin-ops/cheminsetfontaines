@@ -176,6 +176,10 @@
       override **postcss 8.5.34** (advisories build-time via next 15).
       Recette : viewer GPX (aperçu + capture 1200×800) et éditeur de tracés
       à re-tester après `npm install`.
+- [x] **État dégradé Strava « jetons indéchiffrables » (PR #58, 1/12)** :
+      AUTH_SECRET différent → bandeau « Connexion Strava illisible » +
+      « Réinitialiser la connexion », synchro désactivée, message d'action
+      explicite partout (règle : un état dégradé guide sa réparation).
 
 ## Décisions non bloquantes restantes
 
