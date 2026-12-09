@@ -55,6 +55,24 @@
   border: 1px solid #163c32;
 }
 
+/* Synchro en cours (9/12, demande d'Olivier) : le bouton « Synchroniser
+ * maintenant » passe en ORANGE CLIGNOTANT tant que la server action
+ * interroge Strava (recherche des tracés), puis redevient vert normal au
+ * retour du bilan (message flash de la page). */
+.cf-traces__bar-btn--syncing {
+  background: #c08a21;
+  color: #fff;
+  animation: cf-traces-sync-blink 1.1s ease-in-out infinite;
+}
+.cf-traces__bar-btn--syncing:disabled {
+  opacity: 1; /* reste pleinement visible pendant la synchro */
+  cursor: progress;
+}
+@keyframes cf-traces-sync-blink {
+  0%, 100% { background: #c08a21; }
+  50% { background: #e2ab55; }
+}
+
 /* Messages flash (retour de connexion OAuth / bilan synchro / erreurs d'action). */
 .cf-traces__flash {
   margin: 0 0 16px;
