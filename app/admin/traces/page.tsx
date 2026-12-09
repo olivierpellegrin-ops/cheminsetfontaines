@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { disconnectStrava } from "@/app/actions/admin-traces";
-import { syncStrava } from "@/app/actions/admin-traces-sync";
+import SyncButton from "./sync-button";
 import { isCredentialRowReadable } from "@/lib/strava";
 import TraceBoard, { type TraceListData } from "./trace-board";
 import "./traces.css";
@@ -228,11 +228,7 @@ export default async function AdminTracesPage({
           </Link>
         )}
         {credential && !credentialBroken ? (
-          <form action={syncStrava}>
-            <button type="submit" className="cf-traces__bar-btn">
-              Synchroniser maintenant
-            </button>
-          </form>
+          <SyncButton />
         ) : (
           <button type="button" className="cf-traces__bar-btn" disabled title="Connecte d'abord Strava">
             Synchroniser maintenant
