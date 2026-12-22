@@ -1,8 +1,12 @@
 /* Carte Xaintrie cliquable — brique CX (22/12/2026).
    Reproduction à l'identique du composant Framer XaintrieTownshipMap :
    base sauge #6E836D, survol ochre #C2892F, libellés #F2F6EC à liseré
-   sombre (paint-order stroke). Le défilement doux vers les ancres est
-   déjà global (html { scroll-behavior: smooth } de globals.css). */
+   sombre (paint-order stroke). Au survol d'une zone active, SON libellé
+   passe en ochre à liseré foncé, comme la zone (retouche Olivier 22/12) :
+   les règles par commune (data-zone, combinateur frère ~) sont générées
+   par le composant XaintrieMap pour les zones actives. Le défilement
+   doux vers les ancres est déjà global (html { scroll-behavior: smooth }
+   de globals.css). */
 
 /* Carte élargie de ~30 % (retouche Olivier 22/12) : le bloc déborde des
    paddings latéraux du conteneur routes-arc (72 px de chaque côté au
@@ -62,6 +66,9 @@
   stroke-width: 2.2;
 }
 
+/* Libellé des communes. Survol/focus de la zone active : remplissage
+   ochre #C2892F, liseré ochre foncé #875F21 (règles générées dans
+   XaintrieMap.tsx, voir en tête de fichier). */
 .xaintrie-label {
   fill: #f2f6ec;
   stroke: rgba(38, 60, 45, 0.55);
@@ -69,6 +76,9 @@
   paint-order: stroke;
   user-select: none;
   pointer-events: none;
+  transition:
+    fill 0.2s ease,
+    stroke 0.2s ease;
 }
 
 /* Bouton « Hors Xaintrie » : pilule ochre de la charte. */
