@@ -4,9 +4,13 @@
    sombre (paint-order stroke). Le défilement doux vers les ancres est
    déjà global (html { scroll-behavior: smooth } de globals.css). */
 
+/* Carte élargie de ~30 % (retouche Olivier 22/12) : le bloc déborde des
+   paddings latéraux du conteneur routes-arc (72 px de chaque côté au
+   desktop) pour occuper toute la largeur utile de la page. */
 .xaintrie-map-block {
-  width: 100%;
-  max-width: 840px;
+  width: calc(100% + 144px);
+  margin-left: -72px;
+  margin-right: -72px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -102,4 +106,14 @@
 /* Marge de respiration au débarquement sur une ancre (en-tête non fixe). */
 .routes-anchor {
   scroll-margin-top: 24px;
+}
+
+/* Mobile (paddings routes-arc 24 px) : pas de débordement, pleine largeur
+   du contenu de la page. */
+@media (max-width: 809.98px) {
+  .xaintrie-map-block {
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+  }
 }

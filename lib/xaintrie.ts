@@ -88,9 +88,11 @@ function pathBBox(d: string): {
 }
 
 /**
- * Libellé au centre de la zone, taille adaptative 8-13 px — algorithme du
- * composant d'origine (getBBox + widthBudget/heightBudget), exécuté au
- * chargement du module : rendu identique, SSR pur, zéro JavaScript client.
+ * Libellé au centre de la zone, taille adaptative 9-15 px (bornes
+ * relevées de 8-13 le 22/12, retouche Olivier : carte élargie ~30 %,
+ * libellés +2 pts) — algorithme du composant d'origine (getBBox +
+ * widthBudget/heightBudget), exécuté au chargement du module : rendu
+ * identique, SSR pur, zéro JavaScript client.
  */
 function zoneLabel(name: string, d: string): XaintrieZoneLabel {
   const box = pathBBox(d);
@@ -99,7 +101,7 @@ function zoneLabel(name: string, d: string): XaintrieZoneLabel {
   return {
     x: box.minX + box.width / 2,
     y: box.minY + box.height / 2,
-    fontSize: Math.min(13, Math.max(8, Math.min(widthBudget, heightBudget))),
+    fontSize: Math.min(15, Math.max(9, Math.min(widthBudget, heightBudget))),
   };
 }
 
