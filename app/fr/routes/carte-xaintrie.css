@@ -1,0 +1,129 @@
+/* Carte Xaintrie cliquable — brique CX (22/12/2026).
+   Reproduction à l'identique du composant Framer XaintrieTownshipMap :
+   base sauge #6E836D, survol ochre #C2892F, libellés #F2F6EC à liseré
+   sombre (paint-order stroke). Au survol d'une zone active, SON libellé
+   passe en ochre à liseré foncé, comme la zone (retouche Olivier 22/12) :
+   les règles par commune (data-zone, combinateur frère ~) sont générées
+   par le composant XaintrieMap pour les zones actives. Le défilement
+   doux vers les ancres est déjà global (html { scroll-behavior: smooth }
+   de globals.css). */
+
+/* Carte élargie de ~30 % (retouche Olivier 22/12) : le bloc déborde des
+   paddings latéraux du conteneur routes-arc (72 px de chaque côté au
+   desktop) pour occuper toute la largeur utile de la page. */
+.xaintrie-map-block {
+  width: calc(100% + 144px);
+  margin-left: -72px;
+  margin-right: -72px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.xaintrie-map-label {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #6e836d;
+}
+
+.xaintrie-map {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.xaintrie-zone {
+  fill: #6e836d;
+  fill-opacity: 0.22;
+  stroke: #6e836d;
+  stroke-opacity: 0.7;
+  stroke-width: 1.2;
+  transition:
+    fill 0.2s ease,
+    stroke 0.2s ease,
+    fill-opacity 0.2s ease;
+}
+
+/* Commune sans itinéraire publié : atténuée, non cliquable. */
+.xaintrie-zone--muted {
+  fill-opacity: 0.1;
+  stroke-opacity: 0.25;
+}
+
+.xaintrie-link {
+  cursor: pointer;
+  outline: none;
+}
+
+.xaintrie-link:hover .xaintrie-zone,
+.xaintrie-link:focus-visible .xaintrie-zone {
+  fill: #c2892f;
+  fill-opacity: 0.45;
+  stroke: #c2892f;
+  stroke-opacity: 1;
+  stroke-width: 2.2;
+}
+
+/* Libellé des communes. Survol/focus de la zone active : remplissage
+   ochre #C2892F, liseré ochre foncé #875F21 (règles générées dans
+   XaintrieMap.tsx, voir en tête de fichier). */
+.xaintrie-label {
+  fill: #f2f6ec;
+  stroke: rgba(38, 60, 45, 0.55);
+  stroke-width: 1.5;
+  paint-order: stroke;
+  user-select: none;
+  pointer-events: none;
+  transition:
+    fill 0.2s ease,
+    stroke 0.2s ease;
+}
+
+/* Bouton « Hors Xaintrie » : pilule ochre de la charte. */
+.xaintrie-hors-btn {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px 22px;
+  border-radius: 100px;
+  background: #c08a21;
+  color: #163c32;
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  transition: filter 0.2s ease;
+}
+
+.xaintrie-hors-btn:hover {
+  filter: brightness(1.07);
+}
+
+/* Section « Xaintrie » / « Hors Xaintrie » : titre + groupes. */
+.routes-section {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+/* Marge de respiration au débarquement sur une ancre (en-tête non fixe). */
+.routes-anchor {
+  scroll-margin-top: 24px;
+}
+
+/* Mobile (paddings routes-arc 24 px) : pas de débordement, pleine largeur
+   du contenu de la page. */
+@media (max-width: 809.98px) {
+  .xaintrie-map-block {
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
